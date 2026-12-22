@@ -77,6 +77,9 @@ function ask(title, label, value = "") {
 
 async function loadCars() {
   try { cars = await call("cars"); } catch (e) { toast(e.message); return; }
+  // kept for the next start, so the garage shows at once while the app checks the folders again
+  try { localStorage.setItem("carsCache", JSON.stringify(cars.map((c) => (c.photo && c.photo.length > 300000 ? { ...c, photo: null } : c)))); }
+  catch (e) { try { localStorage.setItem("carsCache", JSON.stringify(cars.map((c) => ({ ...c, photo: null })))); } catch (x) { /* full */ } }
   renderCars();
   fillCarFilter();
   navCounts();
@@ -761,10 +764,20 @@ $("s-quit").addEventListener("click", () => call("quit"));
 
 // ---- start ---------------------------------------------------------------------------------------------
 
+// the garage as it was last time, until the real list comes in
+document.addEventListener("DOMContentLoaded", () => {
+  if (cars.length) return;
+  try {
+    const cached = JSON.parse(localStorage.getItem("carsCache") || "null");
+    if (Array.isArray(cached) && cached.length) { cars = cached; renderCars(); }
+  } catch (e) { /* ignore */ }
+});
+
 whenApi(async () => {
+  const carsNow = loadCars();
   try { applyTheme((await call("settings")).theme); } catch (e) { applyTheme("system"); }
   renderLogin();
-  await loadCars();
+  await carsNow;
   await refreshStatus();
   checkImports();
   setInterval(refreshStatus, 1000);

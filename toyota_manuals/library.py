@@ -14,6 +14,55 @@ import shutil
 from . import job
 
 SITE = "techinfo.toyota.com"
+
+
+# ---- what's slow to work out about a car, kept between runs (app data\carcache.json) ----
+# A combined site's records are read-only, and reading a MANIFEST or walking a site on another drive takes
+# seconds, so each answer is kept with the MANIFEST's (or the resume file's) time and size it came from.
+_disk = None
+
+
+def _cache_file():
+    from . import settings as settings_mod
+    return os.path.join(settings_mod.app_dir(), "carcache.json")
+
+
+def _cache():
+    global _disk
+    if _disk is None:
+        try:
+            with open(_cache_file(), encoding="utf-8") as fh:
+                _disk = json.load(fh)
+        except (OSError, ValueError):
+            _disk = {}
+    return _disk
+
+
+def cache_get(path, what, stamp):
+    hit = _cache().get(os.path.normcase(path), {}).get(what)
+    return hit["v"] if hit and hit.get("k") == stamp else None
+
+
+def cache_put(path, what, stamp, value):
+    _cache().setdefault(os.path.normcase(path), {})[what] = {"k": stamp, "v": value}
+    try:
+        tmp = _cache_file() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(_disk, fh)
+        os.replace(tmp, _cache_file())
+    except OSError:
+        pass
+
+
+def _stamp(*paths):
+    out = []
+    for p in paths:
+        try:
+            st = os.stat(p)
+            out.append("%d:%d" % (st.st_mtime, st.st_size))
+        except OSError:
+            out.append("-")
+    return "|".join(out)
 RECORDS = "Download records"
 
 
@@ -148,6 +197,11 @@ class Car:
         hit = Car._owned_cache.get(mf)
         if hit and hit[0] == m:
             return hit[1:]
+        stamp = _stamp(mf, os.path.join(self.path, "tis-clone.resume"))
+        disk = cache_get(self.path, "owned", stamp)
+        if disk:
+            Car._owned_cache[mf] = (m, set(disk[0]), disk[1])
+            return set(disk[0]), disk[1]
         dirs, size, last = set(), 0, {}
         if m:
             with open(mf, encoding="utf-8", errors="replace") as fh:
@@ -174,6 +228,7 @@ class Car:
                 if os.path.isfile(os.path.join(self.site, d.replace("/", os.sep), "toc.xml")):
                     dirs.add(d)
         Car._owned_cache[mf] = (m, dirs, size)
+        cache_put(self.path, "owned", stamp, [sorted(dirs), size])
         return dirs, size
 
     def owns(self, rel):
@@ -221,7 +276,17 @@ class Car:
         return "finished" if os.path.isfile(os.path.join(self.site, "index.html")) else "empty"
 
     def manuals(self):
-        """The manuals on its front page: [(title, link)]"""
+        """The titles of its manuals (kept until the download changes)"""
+        stamp = _stamp(os.path.join(self.path, "MANIFEST"), os.path.join(self.path, "tis-clone.resume"),
+                       os.path.join(self.site, "index.html"))
+        hit = cache_get(self.path, "titles", stamp)
+        if hit is not None:
+            return hit
+        found = self._find_manuals()
+        cache_put(self.path, "titles", stamp, found)
+        return found
+
+    def _find_manuals(self):
         found = []
         ext = os.path.join(self.site, "t3Portal", "external")
         for dirpath, dirnames, filenames in os.walk(ext):
@@ -296,6 +361,11 @@ class Car:
         hit = Car._failed_cache.get(mf)
         if hit and hit[0] == m:
             return hit[1]
+        stamp = _stamp(mf)
+        disk = cache_get(self.path, "failed", stamp)
+        if disk is not None:
+            Car._failed_cache[mf] = (m, disk)
+            return disk
         last = {}
         with open(mf, encoding="utf-8", errors="replace") as fh:
             for line in fh:
@@ -304,6 +374,7 @@ class Car:
                     last[f[1]] = f[0]
         n = sum(1 for v in last.values() if v == "FAILED")
         Car._failed_cache[mf] = (m, n)
+        cache_put(self.path, "failed", stamp, n)
         return n
 
     def info(self):
