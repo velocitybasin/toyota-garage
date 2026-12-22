@@ -89,6 +89,147 @@ async function goTo(page) {
 
 const SHOP_CSS = "html { filter: invert(.9) hue-rotate(180deg); background: #fff; } img, svg, embed, object, video, canvas { filter: invert(1) hue-rotate(180deg); }";
 
+// ---- a manual's own pages (made by tis-clone's website builder), restyled ----
+// The frameset: no empty blue bar on top, a fixed-width contents column.  The contents (toc.html): clean rows
+// with arrows, the search box on top, the open page marked.  The empty start page (main.html): a card for each
+// section of the manual.
+const NAV_CSS = `
+  body { font: 13.5px/1.4 "Segoe UI", system-ui, sans-serif; background: #f6f7f9; color: #1d2330; margin: 0; }
+  body > a.nav-link[target=_top] { display: inline-block; padding: 10px 14px 4px; color: #5b6475; font-size: 12.5px; text-decoration: none; }
+  body > a.nav-link[target=_top]:hover { color: #c8102e; }
+  #tis-search { padding: 6px 12px 10px !important; position: sticky; top: 0; background: #f6f7f9; z-index: 2; border-bottom: 1px solid #e3e6eb; }
+  #tis-search input { border-radius: 8px; border: 1px solid #cfd4dc; padding: 6px 10px; font-size: 13px; }
+  #tis-menu { padding: 6px 6px 30px; }
+  #tis-menu > ul > b { display: block; font-size: 15px; font-weight: 650; padding: 6px 8px 10px; }
+  #tis-menu ul { padding-left: 0; margin: 0; list-style: none; }
+  #tis-menu ul ul ul { padding-left: 14px !important; }
+  #tis-menu li.nav-item { padding: 0 !important; }
+  #tis-menu a.nav-link { display: flex; align-items: flex-start; gap: 6px; padding: 5px 8px !important; border-radius: 6px; color: #1d2330; text-decoration: none; }
+  #tis-menu a.nav-link:hover { background: #e8ebf0; }
+  #tis-menu a.nav-link[data-toggle] { font-weight: 600; }
+  #tis-menu a.nav-link[data-toggle]::before { content: ""; flex: none; width: 6px; height: 6px; margin: 6px 4px 0 2px; border-right: 1.6px solid #8a93a3;
+    border-bottom: 1.6px solid #8a93a3; transform: rotate(45deg); transition: transform .12s; }
+  #tis-menu a.nav-link[data-toggle].collapsed::before { transform: rotate(-45deg); }
+  #tis-menu a.nav-link[target=manual_frame] { color: #3b4352; }
+  #tis-menu a.nav-link[target=manual_frame] i { display: none; }
+  #tis-menu a.nav-link.tm-here { background: #fde8eb; color: #c8102e; font-weight: 600; }
+  #tis-search-results { padding: 0 8px; }
+`;
+const START_CSS = `
+  body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #f2f3f5; color: #1d2330; margin: 0; }
+  .tm-start { max-width: 980px; margin: 0 auto; padding: 26px 26px 40px; }
+  .tm-start h1 { font-size: 21px; margin: 0 0 4px; font-weight: 650; }
+  .tm-start p { color: #5b6475; margin: 0 0 18px; font-size: 13px; }
+  .tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .tm-card { display: flex; gap: 12px; align-items: center; text-align: left; font: inherit; background: #fff; border: 1px solid #e3e6eb;
+    border-radius: 12px; padding: 14px; cursor: pointer; box-shadow: 0 1px 2px rgba(20,30,50,.05); color: inherit; }
+  .tm-card:hover { border-color: #c8102e; box-shadow: 0 2px 8px rgba(200,16,46,.12); }
+  .tm-card svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #c8102e; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tm-card b { display: block; font-weight: 600; }
+  .tm-card span { color: #7a8394; font-size: 12px; }
+`;
+const SECTION_ICONS = [
+  [/engine|hybrid|fuel|emission|cooling|lubric|intake|exhaust|ignition|starting|charging/i, "M4 10h3l2-3h6l2 3h3v7h-3l-2 2H9l-2-2H4zM9 7V5h6v2"],
+  [/brake/i, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
+  [/drive|transmission|transaxle|clutch|axle|transfer|differential/i, "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"],
+  [/steer/i, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM3.5 10h6.5M14 10h6.5M12 14v7"],
+  [/suspension|wheel|tire/i, "M7 3v6M17 3v6M5 9h14M7 9c0 4 10 4 10 8M7 17c0-4 10-4 10-8M7 15v6M17 15v6"],
+  [/power|network|electric|wiring|battery|lighting|meter/i, "M13 2L4 14h7l-1 8 9-12h-7z"],
+  [/audio|visual|telematic|navigation|radio/i, "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
+  [/air condition|hvac|heater|climate/i, "M12 2v20M4 6l16 12M20 6L4 18"],
+  [/exterior|body|door|window|mirror|roof/i, "M3 15l2-5a3 3 0 0 1 3-2h8a3 3 0 0 1 3 2l2 5v3H3zM7 18v2M17 18v2"],
+  [/interior|seat|instrument|restraint|airbag|belt/i, "M8 3h5l1 9H9zM7 12h9l2 9H6z"],
+  [/maintenance|general|introduction|specification|service/i, "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"],
+];
+function sectionIcon(name) {
+  const hit = SECTION_ICONS.find(([re]) => re.test(name));
+  return hit ? hit[1] : "M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4";
+}
+const cleanLabel = (t) => t.replace(/^\s*[+-]\s+/, "").trim();
+
+function styleManual(d, st) {
+  const body = d.body;
+  if (!body) return "";
+  // the frameset of a manual
+  if (body.tagName === "FRAMESET" && body.getAttribute("name") === "main_frameset") {
+    if (body.getAttribute("rows") !== "0,*") body.setAttribute("rows", "0,*");
+    const sub = d.querySelector("frameset[name=subFrameSet]");
+    if (sub && sub.getAttribute("cols") !== "300,*") sub.setAttribute("cols", "300,*");
+    return "";
+  }
+  // its contents column
+  const menu = d.getElementById("tis-menu");
+  if (menu) {
+    if (!d.tmNav) {
+      d.tmNav = true;
+      const search = d.getElementById("tis-search");
+      if (search) menu.before(search);
+      for (const a of menu.querySelectorAll("a.nav-link[data-toggle]")) a.textContent = cleanLabel(a.textContent);
+    }
+    markHere(d);
+    return NAV_CSS;
+  }
+  // the manual's empty start page
+  const path = d.location ? d.location.pathname : "";
+  if (path === "/main.html") {
+    const nav = findFrame(frame.contentWindow, "navigationFrame");
+    let navDoc = null;
+    try { navDoc = nav && nav.document; } catch (e) { /* ignore */ }
+    const navMenu = navDoc && navDoc.getElementById("tis-menu");
+    if (!navMenu) return "";
+    if (!d.getElementById("tm-start")) {
+      const top = [...navMenu.querySelectorAll(":scope > ul > ul > li > a.nav-link[data-toggle]")];
+      const box = d.createElement("div");
+      box.className = "tm-start"; box.id = "tm-start";
+      const h = d.createElement("h1"); h.textContent = (navDoc.title || "").trim();
+      const p = d.createElement("p"); p.textContent = "Pick a section, or search this manual from the box on the left.";
+      const grid = d.createElement("div"); grid.className = "tm-grid";
+      for (const a of top) {
+        const li = a.closest("li");
+        const pages = li ? li.querySelectorAll("a[target=manual_frame]").length : 0;
+        const card = d.createElement("button");
+        card.className = "tm-card";
+        card.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path></path></svg><div><b></b><span></span></div>';
+        card.querySelector("path").setAttribute("d", sectionIcon(a.textContent));
+        card.querySelector("b").textContent = cleanLabel(a.textContent);
+        card.querySelector("span").textContent = pages ? pages.toLocaleString() + " page" + (pages === 1 ? "" : "s") : "";
+        card.addEventListener("click", () => {
+          const sec = navDoc.querySelector(a.getAttribute("href"));
+          if (sec) sec.classList.add("show");
+          a.classList.remove("collapsed");
+          a.setAttribute("aria-expanded", "true");
+          a.scrollIntoView({ block: "start", behavior: "smooth" });
+        });
+        grid.append(card);
+      }
+      box.append(h, p, grid);
+      body.replaceChildren(box);
+    }
+    return START_CSS;
+  }
+  return "";
+}
+
+// mark the open page in the contents column and open the sections above it
+function markHere(navDoc) {
+  const page = (current.page || "").split("#")[0];
+  if (navDoc.tmHere === page) return;
+  navDoc.tmHere = page;
+  for (const a of navDoc.querySelectorAll("a.tm-here")) a.classList.remove("tm-here");
+  if (!page) return;
+  const a = [...navDoc.querySelectorAll("a[target=manual_frame]")].find((x) => x.getAttribute("href") === page);
+  if (!a) return;
+  a.classList.add("tm-here");
+  for (let c = a.parentElement; c && c.id !== "tis-menu"; c = c.parentElement) {
+    if (c.classList.contains("collapse") && !c.classList.contains("show")) {
+      c.classList.add("show");
+      const t = navDoc.querySelector('a[href="#' + c.id + '"]');
+      if (t) t.classList.remove("collapsed");
+    }
+  }
+  a.scrollIntoView({ block: "nearest" });
+}
+
 function decorate() {
   for (const d of docs(frame.contentWindow)) {
     if (!d.documentElement) continue;
@@ -99,7 +240,7 @@ function decorate() {
       (d.head || d.documentElement).appendChild(st);
     }
     const isFrameset = d.body && d.body.tagName === "FRAMESET";
-    const css = (shop && !isFrameset ? SHOP_CSS : "") + (fontScale !== 1 && !isFrameset ? " body { zoom: " + fontScale + "; }" : "");
+    const css = styleManual(d) + (shop && !isFrameset ? SHOP_CSS : "") + (fontScale !== 1 && !isFrameset ? " body { zoom: " + fontScale + "; }" : "");
     if (st.textContent !== css) st.textContent = css;
     if (!d.tmHooked) {
       d.tmHooked = true;
