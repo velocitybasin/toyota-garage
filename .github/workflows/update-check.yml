@@ -1,0 +1,40 @@
+name: Update check
+
+# Builds two versions, updates one to the other through the app's own window, and checks what's left.
+on:
+  push:
+    branches: [main, "ci/**"]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -q -r requirements.txt playwright psutil
+      - name: Build two versions
+        shell: pwsh
+        run: |
+          python make_icon.py
+          Set-Content toyota_manuals/__init__.py 'VERSION = "9.9.9"'
+          pyinstaller --noconfirm --clean --log-level WARN ToyotaManuals.spec
+          Compress-Archive "dist/Toyota Garage" new.zip
+          Set-Content toyota_manuals/__init__.py 'VERSION = "0.0.1"'
+          (Get-Content -Raw toyota_manuals/updater.py) -replace 'API = "https[^"]*" % REPO', 'API = "http://127.0.0.1:8099/latest"' | Set-Content toyota_manuals/updater.py
+          pyinstaller --noconfirm --clean --log-level WARN ToyotaManuals.spec
+          Move-Item "dist/Toyota Garage" "Toyota Garage (test)"
+          $k = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force $k | Out-Null
+          New-ItemProperty -Path $k -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" -PropertyType String | Out-Null
+      - name: Update from one to the other
+        run: python tests/windows/update_check.py "Toyota Garage (test)" new.zip 9.9.9
+      - if: always()
+        shell: pwsh
+        run: Get-Content "$env:TEMP\toyota-garage-update.log"
