@@ -1,5 +1,5 @@
 """Windows only, on a build machine: start a built app, press the update bar's "Install and restart" and see that the
-new version ends up running.  WebView2's debugging port must be on (see .github/workflows/build.yml).
+new version ends up running.  WebView2's debugging port must be on (see update-check.yml).
 
 python update_check.py <app folder> <new version's zip> <its version>
 
@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 import psutil
 from playwright.sync_api import sync_playwright
@@ -71,8 +72,26 @@ time.sleep(5)
 left = sorted(os.listdir(folder))
 print("folder:", left)
 print("programs:", [p.info["exe"] for p in apps()])
-ok = (got == version and "Update (unpacking)" not in left and "Previous version" in left and os.path.isfile(mine)
-      and [os.path.normcase(p.info["exe"]) for p in apps()] == [os.path.normcase(exe)])
+good = lambda: [os.path.normcase(p.info["exe"]) for p in apps()] == [os.path.normcase(exe)]
+if not (got == version and "Update (unpacking)" not in left and "Previous version" in left and os.path.isfile(mine) and good()):
+    sys.exit("The update didn't end as it should.")
 for p in apps():
     p.kill()
-sys.exit(0 if ok else "The update didn't end as it should.")
+
+# an update that stopped halfway (versions before 1.1.2 did): starting the program in the leftover folder finishes it
+time.sleep(3)
+stage = os.path.join(folder, "Update (unpacking)")
+with zipfile.ZipFile(new_zip) as z:
+    z.extractall("unzipped")
+shutil.move(os.path.join("unzipped", os.listdir("unzipped")[0]), stage)
+os.remove(exe)
+shutil.copy(os.path.join(folder, "Previous version", "Toyota Garage.exe"), exe)
+subprocess.Popen([os.path.join(stage, "Toyota Garage.exe")])
+time.sleep(12)
+with sync_playwright() as pw:
+    got = window(pw).evaluate("pywebview.api.update_info()")["result"]["version"]
+print("by hand, now running:", got, sorted(os.listdir(folder)))
+ok = got == version and good() and not os.path.isdir(stage)
+for p in apps():
+    p.kill()
+sys.exit(0 if ok else "Finishing it by hand didn't work.")

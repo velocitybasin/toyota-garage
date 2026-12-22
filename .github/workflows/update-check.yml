@@ -1,32 +1,13 @@
 name: Update check
+
+# Builds two versions, updates one to the other through the app's own window, and checks what's left.
 on:
   push:
-    branches: ["ci/**"]
+    branches: [main, "ci/**"]
 permissions:
   contents: read
 jobs:
-  old:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run python tests old swap
-        shell: pwsh
-        run: |
-          python -m pip install -q requests
-          foreach ($how in "log", "plain") {
-            Remove-Item -Recurse -Force app, log.txt, rc.txt -ErrorAction SilentlyContinue
-            foreach ($d in "app\app files", "app\Update (unpacking)\app files") { New-Item -ItemType Directory -Force $d | Out-Null; Set-Content "$d\a.dll" $d }
-            Set-Content "app\Toyota Garage.exe" old; Set-Content "app\Update (unpacking)\Toyota Garage.exe" new
-            Start-Process pythonw -ArgumentList "tests/windows/old_swap.py app $how"
-            Start-Sleep 12
-            Write-Host "== $how"; Get-Content rc.txt; Get-ChildItem -Recurse -Name app; if (Test-Path log.txt) { Get-Content log.txt | Select-Object -First 80 }
-          }
-          exit 0
-  new:
+  update:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
@@ -38,7 +19,6 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -q -r requirements.txt playwright psutil
-      - run: python -m unittest discover -s tests
       - name: Build two versions
         shell: pwsh
         run: |
@@ -53,7 +33,8 @@ jobs:
           $k = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
           New-Item -Force $k | Out-Null
           New-ItemProperty -Path $k -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" -PropertyType String | Out-Null
-      - run: python tests/windows/update_check.py "Toyota Garage (test)" new.zip 9.9.9
+      - name: Update from one to the other
+        run: python tests/windows/update_check.py "Toyota Garage (test)" new.zip 9.9.9
       - if: always()
         shell: pwsh
         run: Get-Content "$env:TEMP\toyota-garage-update.log"
