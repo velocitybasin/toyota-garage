@@ -7,6 +7,7 @@ let jobs = [];
 let jobOpen = null;
 let jobsTab = "open";
 let jobsCat = "";
+let jobsCar = "";           // a car's gid: only its jobs.  "none": jobs without a car
 let jobsLayout = localStorage.getItem("jobsLayout") || "grid";
 let inv = [];
 let orderList = [];
@@ -123,7 +124,10 @@ function carButtons(c, st) {
   else out.push(el("button", { class: "btn small", text: "Get manuals…", onclick: () => getManuals(c) }));
   if (st === "incomplete") out.push(el("button", { class: "btn small", text: "Resume", onclick: () => resumeCar(c) }));
   out.push(el("button", { class: "btn ghost small", title: "Jobs for this car", text: c.jobs_open ? c.jobs_open + " open job" + (c.jobs_open > 1 ? "s" : "") : "Jobs",
-    onclick: () => { show("jobs"); $("jobs-filter").value = c.name; renderJobs(); } }));
+    onclick: () => {
+      jobsCar = c.gid; jobsCat = ""; jobsTab = c.jobs_open ? "open" : "all"; $("jobs-filter").value = "";
+      show("jobs");
+    } }));
   return out;
 }
 
@@ -288,6 +292,7 @@ function categorySelect(sel, value) {
 function newJob(c) {
   $("nj-name").value = ""; $("nj-miles").value = ""; $("nj-date").value = "";
   $("nj-car").replaceChildren(el("option", { value: "", text: "No car" }), ...cars.map((x) => el("option", { value: x.id, text: x.name })));
+  if (!c && jobsCar) c = cars.find((x) => x.gid === jobsCar);         // the car the list is showing
   $("nj-car").value = c ? c.id : (cars.length === 1 ? cars[0].id : "");
   categorySelect($("nj-cat"), jobsCat || "");
   openModal("m-newjob");
@@ -308,26 +313,44 @@ $("nj-save").addEventListener("click", saveNewJob);
 $("nj-name").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNewJob(); });
 $("btn-new-job").addEventListener("click", () => newJob(null));
 
+const jobCar = (j) => { const c = cars.find((x) => x.gid === j.gid || x.id === j.car); return c ? c.gid : "none"; };
+function drawJobsCar() {
+  const none = jobs.some((j) => jobCar(j) === "none");
+  if (jobsCar && jobsCar !== "none" && cars.length && !cars.some((c) => c.gid === jobsCar)) jobsCar = "";       // the car is gone
+  if (jobsCar === "none" && !none) jobsCar = "";
+  const sel = $("jobs-car");
+  sel.replaceChildren(el("option", { value: "", text: "All cars" }), ...cars.map((c) => el("option", { value: c.gid, text: c.name })),
+    ...(none ? [el("option", { value: "none", text: "No car" })] : []));
+  sel.value = jobsCar;
+  $("jobs-car-bar").hidden = !jobsCar;
+  $("jobs-car-how").textContent = jobsCar === "none" ? "without" : "for";
+  $("jobs-car-name").textContent = jobsCar === "none" ? "a car" : (carById(jobsCar) || {}).name || "";
+}
+$("jobs-car").addEventListener("change", () => { jobsCar = $("jobs-car").value; renderJobs(); });
+$("jobs-car-clear").addEventListener("click", () => { jobsCar = ""; renderJobs(); });
+
 async function renderJobs() {
   if (jobOpen) return openJob(jobOpen);
   $("jobs-home").hidden = false;
   $("job-page").hidden = true;
   try { jobs = await call("jobs"); } catch (e) { toast(e.message); return; }
+  drawJobsCar();
+  const ofCar = jobs.filter((j) => !jobsCar || jobCar(j) === jobsCar);
   const counts = { open: 0, planned: 0, waiting: 0, in_progress: 0, done: 0 };
-  for (const j of jobs) { counts[j.shown_status] = (counts[j.shown_status] || 0) + 1; if (j.status !== "done") counts.open++; }
+  for (const j of ofCar) { counts[j.shown_status] = (counts[j.shown_status] || 0) + 1; if (j.status !== "done") counts.open++; }
   const tabs = [["open", "Open"], ["planned", "Planned"], ["waiting", "Waiting on parts"], ["in_progress", "In progress"], ["done", "Done (history)"], ["all", "All"]];
   $("jobs-tabs").replaceChildren(...tabs.map(([k, label]) => el("button", { class: "chip" + (jobsTab === k ? " active" : ""),
     text: label + (k === "all" ? "" : " · " + (counts[k] || 0)), onclick: () => { jobsTab = k; renderJobs(); } })));
   const q = $("jobs-filter").value.trim().toLowerCase();
   const catCounts = {};
-  for (const j of jobs) if (j.category) catCounts[j.category] = (catCounts[j.category] || 0) + 1;
+  for (const j of ofCar) if (j.category) catCounts[j.category] = (catCounts[j.category] || 0) + 1;
   const cats = JOB_CATEGORIES.filter((k) => catCounts[k] || jobsCat === k);
   $("jobs-cats").replaceChildren(...(cats.length ? [el("span", { class: "chips-label", text: "Category" }),
     el("button", { class: "chip" + (jobsCat ? "" : " active"), text: "All", onclick: () => { jobsCat = ""; renderJobs(); } }),
     ...cats.map((k) => el("button", { class: "chip" + (jobsCat === k ? " active" : ""), text: k + " · " + (catCounts[k] || 0),
       onclick: () => { jobsCat = jobsCat === k ? "" : k; renderJobs(); } }))] : []));
   for (const b of document.querySelectorAll("#jobs-layout button")) b.classList.toggle("active", b.dataset.layout === jobsLayout);
-  let list = jobs.filter((j) => jobsTab === "all" || (jobsTab === "open" ? j.status !== "done" : j.shown_status === jobsTab));
+  let list = ofCar.filter((j) => jobsTab === "all" || (jobsTab === "open" ? j.status !== "done" : j.shown_status === jobsTab));
   if (jobsCat) list = list.filter((j) => j.category === jobsCat);
   if (q) list = list.filter((j) => [j.name, j.car_name, j.notes, j.category].join(" ").toLowerCase().includes(q));
   sortJobs(list);
@@ -336,7 +359,7 @@ async function renderJobs() {
   for (const id of [...jobPicked]) if (!jobs.some((j) => j.id === id)) jobPicked.delete(id);
   drawJobBar();
   if (!list.length) {
-    box.replaceChildren(el("div", { class: "empty small-empty", text: jobs.length ? "No jobs here." :
+    box.replaceChildren(el("div", { class: "empty small-empty", text: jobsCar && !ofCar.length ? "No jobs for this car yet." : jobs.length ? "No jobs here." :
       "Plan a repair: a checklist, the parts it needs, manual pages, notes and photos. Click + New job, or Add to job in the manual viewer." }));
     return;
   }

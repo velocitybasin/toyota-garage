@@ -511,6 +511,12 @@ whenApi(async () => {
 setTimeout(() => { if (!api) { applyTheme("system"); frame.src = params.get("page") || HOME; document.querySelectorAll("#toolbar .group:nth-child(4), .vsearch").forEach((x) => x.hidden = true); } }, 1500);
 
 // in a tab of the main window: the main window can send us to a page, and asks where we are
+// a job clicked on the car's front page: the app's own window shows it
+window.addEventListener("message", (e) => {
+  if (e.source !== frame.contentWindow || !e.data || typeof e.data.openJob !== "string") return;
+  if (inTab) window.parent.postMessage({ openJob: e.data.openJob }, "*");
+  else call("show_job", e.data.openJob).catch((x) => toast(x.message));
+});
 if (inTab) window.addEventListener("message", (e) => {
   if (e.source !== window.parent || !e.data) return;
   if (e.data.goTo) goTo(String(e.data.goTo));

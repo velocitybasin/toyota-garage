@@ -23,7 +23,10 @@ function show(v) {
   if (v === "search") { fillCarFilter(); setTimeout(() => $("q").focus(), 50); }
   if (v === "downloads") renderStatus();
 }
-for (const b of document.querySelectorAll(".nav-item")) b.addEventListener("click", () => show(b.dataset.view));
+for (const b of document.querySelectorAll(".nav-item")) b.addEventListener("click", () => {
+  if (b.dataset.view === "jobs") jobsCar = "";        // from the menu: every car's jobs
+  show(b.dataset.view);
+});
 
 // ---- modals and menus ---------------------------------------------------------------------------------
 
@@ -280,10 +283,12 @@ $("mtab-window").addEventListener("click", async () => {
   try { await call("open_page", t.id, page); closeTab(t.id); } catch (e) { toast(e.message); }
 });
 let tabWhere = null;
+function openJobPage(id) { show("jobs"); openJob(id); }       // from a car's page in the manuals (also main.py show_job)
 window.addEventListener("message", async (e) => {
   const t = tabs.find((x) => x.frame.contentWindow === e.source);
   if (!t || !e.data || typeof e.data !== "object") return;
   if ("here" in e.data) { if (tabWhere) { tabWhere(e.data.here || ""); tabWhere = null; } return; }
+  if (typeof e.data.openJob === "string") { openJobPage(e.data.openJob); return; }
   if (e.data.title !== undefined) { t.tab.title = e.data.title; return; }
   if (!e.data.rpc || typeof e.data.name !== "string" || typeof api[e.data.name] !== "function") return;
   let r;

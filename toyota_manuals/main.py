@@ -531,6 +531,13 @@ class Api:
         return self._core.userdata.reopen_job(job_id)
 
     @result
+    def show_job(self, job_id):
+        """From a manuals window: bring the main window forward with this job open"""
+        self._window.evaluate_js("openJobPage(%s)" % json.dumps(str(job_id)))
+        App.instance.show()
+        return True
+
+    @result
     def undo(self, token):
         """Take back a delete, a finished job...: the calls that can be undone return a token for this"""
         return self._core.userdata.undo(token)

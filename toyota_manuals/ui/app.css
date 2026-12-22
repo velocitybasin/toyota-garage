@@ -431,3 +431,8 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .toast button { margin-left: 14px; font: inherit; font-weight: 600; color: #fff; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .toast { border: 1px solid rgba(255,255,255,.22); }
 .table td .small-select + .muted { white-space: nowrap; }
+
+/* Jobs of one car */
+.car-filter-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 8px 8px 8px 14px; background: var(--info-soft); border-radius: 9px; }
+.car-filter-bar > span { flex: 1; min-width: 0; }
+#jobs-car { max-width: 190px; }

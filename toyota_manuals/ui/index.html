@@ -121,12 +121,14 @@
       <div class="view-head"><h1>Jobs</h1>
         <div class="head-actions">
           <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="jobs-filter" type="search" placeholder="Search jobs, cars, notes" aria-label="Search jobs"></label>
+          <select id="jobs-car" aria-label="Car"></select>
           <select id="jobs-sort" aria-label="Sort"><option value="updated">Recently updated</option><option value="date">Date</option><option value="car">Car</option><option value="category">Category</option><option value="name">Name</option></select>
           <div class="seg small" id="jobs-layout"><button data-layout="grid" title="Cards"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button><button data-layout="list" title="List"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
           <button class="btn" id="jobs-export">Export</button>
           <button class="btn primary" id="btn-new-job">+ New job</button>
         </div>
       </div>
+      <div class="car-filter-bar" id="jobs-car-bar" hidden><span>Showing only jobs <span id="jobs-car-how">for</span> <b id="jobs-car-name"></b></span><button class="btn small" id="jobs-car-clear">Show all cars</button></div>
       <div class="chips" id="jobs-tabs"></div>
       <div class="chips" id="jobs-cats"></div>
       <div class="select-bar" id="jobs-bar" hidden><span id="jobs-bar-text"></span><button class="btn small" id="jobs-bar-done">Mark done</button><button class="btn small danger-text" id="jobs-bar-delete">Delete</button><button class="btn ghost small" id="jobs-bar-clear">Clear selection</button></div>

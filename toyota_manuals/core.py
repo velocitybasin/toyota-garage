@@ -683,19 +683,21 @@ class Core:
             return "".join("<li><a href='%s' title='%s'>%s</a><small>%s</small></li>" % (
                 esc(r["page"]), esc(r.get("title") or r["page"]), esc(label(r)), esc(r.get("manual", ""))) for r in rows)
         side = ""
+        section = "<section><h2>%s</h2><ul>%s</ul></section>"
+        if recent:
+            side += section % ("Opened recently", plist(recent))
+        if favs:
+            side += section % ("Bookmarks", plist(favs))
         if jobs:
-            side += "<section><h3>Open jobs</h3><ul>%s</ul></section>" % "".join(
-                "<li><b>%s</b><small>%s</small></li>" % (esc(j["name"]), "%d of %d steps done" % (
+            # a click opens the job in the app: viewer.js gets the message.  In a normal browser they're plain text.
+            side += section % ("Open jobs", "".join(
+                "<li><button data-job='%s'>%s</button><small>%s</small></li>" % (esc(j["id"]), esc(j["name"]), "%d of %d steps done" % (
                     sum(1 for t in j.get("checklist", []) if t.get("done")), len(j.get("checklist", [])))
                     if j.get("checklist") else esc(j["status"].replace("_", " ")))
-                for j in jobs)
-        if recent:
-            side += "<section><h3>Opened recently</h3><ul>%s</ul></section>" % plist(recent)
-        if favs:
-            side += "<section><h3>Bookmarks</h3><ul>%s</ul></section>" % plist(favs)
+                for j in jobs))
         if not side:
-            side = ("<section><h3>Tips</h3><ul class='tips'><li>Search every manual of this car from the box at the top.</li>"
-                    "<li>Use &#9734; to bookmark a page, and the pin to save it to a repair job.</li>"
+            side = ("<section><h2>Tips</h2><ul class='tips'><li>Search every manual of this car from the box at the top.</li>"
+                    "<li>Use &#9734; to bookmark a page, and the pin to add it to a job.</li>"
                     "<li>The moon turns the pages dark; A+ makes the text bigger.</li></ul></section>")
         year = (re.search(r"\b(19|20)\d\d\b", name) or re.search(r"\b(19|20)\d\d\b", g.get("year") or "") or [None])[0]
         hero_art = ("<div class='art photo' style=\"background-image:url('%s')\"></div>" % photo if photo else
@@ -713,14 +715,14 @@ class Core:
 .year{font-size:13px;font-weight:600;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
 h1{font-size:26px;margin:2px 0 6px;line-height:1.15}.facts{color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
-h2,h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px;font-weight:600}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px;font-weight:600}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .card{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 14px;color:var(--ink);text-decoration:none;transition:border-color .12s,transform .12s}
 .card:hover{border-color:var(--red);transform:translateY(-1px)}
 .card svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--red);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
 .card b{display:block;font-weight:600}.card small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
-ul{list-style:none;margin:0;padding:0}li{padding:6px 0;border-top:1px solid var(--line)}li:first-child{border-top:0;padding-top:0}
+section{margin-bottom:20px}ul{list-style:none;margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 16px}li{padding:6px 0;border-top:1px solid var(--line)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+li button{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}li button:hover{color:var(--red)}li button:disabled{color:inherit;cursor:default}
 aside{min-width:0}li{overflow-wrap:anywhere}
 li a{color:var(--ink);text-decoration:none;font-weight:500}li a:hover{color:var(--red)}li small{display:block;color:var(--muted);font-size:12px}
 .tips li{color:var(--muted)}.quiet{display:inline-block;margin-top:16px;color:var(--muted);font-size:13px}.quiet:hover{color:var(--red)}
@@ -728,7 +730,12 @@ li a{color:var(--ink);text-decoration:none;font-weight:500}li a:hover{color:var(
 </style></head><body><div class='wrap'>
 <div class='hero'>%(art)s<div><div class='year'>%(year)s</div><h1>%(name)s</h1><div class='facts'>%(facts)s</div></div></div>
 <div class='cols'><div><h2>Manuals</h2><div class='cards'>%(cards)s</div>%(shared)s</div><aside>%(side)s</aside></div>
-</div></body></html>""" % {"title": esc(name), "art": hero_art, "year": esc(year or ""), "name": esc(name),
+</div><script>
+for (const b of document.querySelectorAll("[data-job]")) {
+  if (parent === window) b.disabled = true;
+  else b.addEventListener("click", () => parent.postMessage({ openJob: b.dataset.job }, location.origin));
+}
+</script></body></html>""" % {"title": esc(name), "art": hero_art, "year": esc(year or ""), "name": esc(name),
                            "facts": "".join("<span>%s</span>" % esc(f) for f in facts), "cards": cards, "shared": shared, "side": side}
 
     def car_home(self, car):
