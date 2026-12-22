@@ -31,6 +31,7 @@ class UserData:
         self.lock = threading.RLock()
         self.data = {"favorites": [], "recent": [], "jobs": [], "notes": {}}
         self.data.update(datafile.load(self.path) or {})
+        self._undo = None       # the last change that can be undone: (token, function, photo files to delete after)
 
     def save(self):
         with self.lock:
@@ -40,6 +41,41 @@ class UserData:
     def _page(car, car_name, page, title, manual=""):
         return {"car": car, "car_name": car_name, "page": page, "title": (title or page).strip()[:200],
                 "manual": (manual or "")[:200], "time": time.time()}
+
+    # ---- undo ----
+    # Only the last change, and only until the app closes.  Photos of something deleted stay on the disk until
+    # then, so that undoing brings them back.
+    def _undoable(self, fn, photos=()):
+        self.forget_undo()
+        token = uuid.uuid4().hex[:10]
+        self._undo = (token, fn, list(photos))
+        return token
+
+    def undo(self, token):
+        """Take back the change `token` stands for.  False when a later one took its place"""
+        with self.lock:
+            if not self._undo or self._undo[0] != token:
+                return False
+            fn, self._undo = self._undo[1], None
+            fn()
+            self.save()
+            return True
+
+    def forget_undo(self):
+        with self.lock:
+            if self._undo:
+                for name in self._undo[2]:
+                    try:
+                        os.remove(os.path.join(self.photos, os.path.basename(name)))
+                    except OSError:
+                        pass
+            self._undo = None
+
+    @staticmethod
+    def _put_back(items, removed):
+        """removed: [(index, item)] in the order they were in the list"""
+        for i, item in removed:
+            items.insert(min(i, len(items)), item)
 
     # ---- recent and favorites ----
     def visit(self, car, car_name, page, title, manual=""):
@@ -110,6 +146,7 @@ class UserData:
                     j["completed"] = time.strftime("%Y-%m-%d")
                 if kw.get("status") and kw["status"] != "done":
                     j["completed"] = ""
+                    j["done"] = False       # how old versions marked a job done; it would win over "planned"
                 j["updated"] = time.time()
                 self.save()
             return j
@@ -173,14 +210,21 @@ class UserData:
             self.save()
             return item
 
-    def delete_inv(self, inv_id):
+    def delete_invs(self, inv_ids):
+        """Delete parts from the inventory; jobs keep their part lines.  Returns an undo token"""
         with self.lock:
-            self.data["inventory"] = [p for p in self.inventory() if p["id"] != inv_id]
-            for j in self.data["jobs"]:
-                for jp in j.get("parts", []):
-                    if jp.get("inv") == inv_id:
-                        jp["inv"] = ""
+            removed = [(i, p) for i, p in enumerate(self.inventory()) if p["id"] in inv_ids]
+            links = [(jp, jp["inv"]) for j in self.data["jobs"] for jp in j.get("parts", []) if jp.get("inv") in inv_ids]
+            self.data["inventory"] = [p for p in self.inventory() if p["id"] not in inv_ids]
+            for jp, _ in links:
+                jp["inv"] = ""
             self.save()
+
+            def back():
+                self._put_back(self.inventory(), removed)
+                for jp, inv in links:
+                    jp["inv"] = jp.get("inv") or inv
+            return self._undoable(back)
 
     def held(self):
         """{inventory id: quantity held for open jobs}"""
@@ -256,28 +300,57 @@ class UserData:
             self.save()
             return part
 
-    def finish_job(self, job_id, used):
-        """Mark a job done.  used: ids of its parts that went into the car; they come out of the inventory.
-        Parts on hand that weren't used are free for other jobs again"""
+    def finish_jobs(self, used):
+        """Mark jobs done.  used: {job id: ids of its parts that went into the car}; those come out of the
+        inventory.  Parts on hand that weren't used are free for other jobs again.  Returns an undo token"""
+        with self.lock:
+            before, taken = [], []
+            for job_id, part_ids in used.items():
+                j = self.job(job_id)
+                if not j:
+                    continue
+                before.append((j, {k: j.get(k) for k in ("status", "done", "completed")}))
+                for p in j.get("parts", []):
+                    if p["id"] in (part_ids or []) and p.get("status") != "installed":
+                        inv = self.inv_item(p.get("inv")) if p.get("inv") else None
+                        had, old = int(inv.get("qty") or 0) if inv else 0, p["status"]
+                        self.set_job_part(job_id, p["id"], {"status": "installed"})
+                        taken.append((p, old, had - int(inv.get("qty") or 0) if inv else 0))
+                if self.job_view(j)["status"] != "done":
+                    self.update_job(job_id, status="done")
+
+            def back():
+                for j, was in before:
+                    j.update(was)
+                for p, old, n in taken:
+                    if p["status"] == "installed":
+                        p["status"] = old
+                        inv = self.inv_item(p.get("inv")) if p.get("inv") else None
+                        if inv:
+                            inv["qty"] = int(inv.get("qty") or 0) + n
+            return self._undoable(back)
+
+    def reopen_job(self, job_id):
+        """A finished job is in progress again.  Its installed parts stay installed.  Returns an undo token"""
         with self.lock:
             j = self.job(job_id)
             if not j:
                 return None
-            for p in j.get("parts", []):
-                if p["id"] in (used or []) and p.get("status") != "installed":
-                    self.set_job_part(job_id, p["id"], {"status": "installed"})
-            if self.job_view(j)["status"] != "done":
-                self.update_job(job_id, status="done")
-            return j
+            was = {k: j.get(k) for k in ("status", "done", "completed")}
+            self.update_job(job_id, status="in_progress")
+            return self._undoable(lambda: j.update(was))
 
     def remove_job_part(self, job_id, part_id):
+        """Returns an undo token"""
         with self.lock:
             j = self.job(job_id)
-            if j:
-                j["parts"] = [p for p in j.get("parts", []) if p["id"] != part_id]
-                j["updated"] = time.time()
-                self.save()
-            return j
+            if not j:
+                return None
+            removed = [(i, p) for i, p in enumerate(j.get("parts", [])) if p["id"] == part_id]
+            j["parts"] = [p for p in j.get("parts", []) if p["id"] != part_id]
+            j["updated"] = time.time()
+            self.save()
+            return self._undoable(lambda: self._put_back(j["parts"], removed))
 
     def to_order(self):
         """Parts that jobs still need, and inventory at or below its reorder level"""
@@ -310,20 +383,24 @@ class UserData:
         return name
 
     def remove_job_photo(self, job_id, name):
+        """Returns an undo token; the file is deleted once it can't be undone any more"""
         with self.lock:
             j = self.job(job_id)
-            if j and name in j.get("photos", []):
-                j["photos"].remove(name)
-                try:
-                    os.remove(os.path.join(self.photos, os.path.basename(name)))
-                except OSError:
-                    pass
-                self.save()
-
-    def delete_job(self, job_id):
-        with self.lock:
-            self.data["jobs"] = [j for j in self.data["jobs"] if j["id"] != job_id]
+            if not j or name not in j.get("photos", []):
+                return None
+            removed = [(j["photos"].index(name), name)]
+            j["photos"].remove(name)
             self.save()
+            return self._undoable(lambda: self._put_back(j["photos"], removed), [name])
+
+    def delete_jobs(self, job_ids):
+        """Delete jobs with their photos.  Returns an undo token"""
+        with self.lock:
+            removed = [(i, j) for i, j in enumerate(self.data["jobs"]) if j["id"] in job_ids]
+            self.data["jobs"] = [j for j in self.data["jobs"] if j["id"] not in job_ids]
+            self.save()
+            return self._undoable(lambda: self._put_back(self.data["jobs"], removed),
+                                  [n for _, j in removed for n in j.get("photos", [])])
 
     def pin(self, job_id, car, car_name, page, title, manual=""):
         with self.lock:
@@ -339,11 +416,13 @@ class UserData:
     def unpin(self, job_id, car, page):
         with self.lock:
             j = self.job(job_id)
-            if j:
-                k = page_key(car, page)
-                j["pages"] = [p for p in j["pages"] if page_key(p["car"], p["page"]) != k]
-                self.save()
-            return j
+            if not j:
+                return None
+            k = page_key(car, page)
+            removed = [(i, p) for i, p in enumerate(j["pages"]) if page_key(p["car"], p["page"]) == k]
+            j["pages"] = [p for p in j["pages"] if page_key(p["car"], p["page"]) != k]
+            self.save()
+            return self._undoable(lambda: self._put_back(j["pages"], removed))
 
     def move_pin(self, job_id, index, delta):
         with self.lock:

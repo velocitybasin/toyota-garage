@@ -107,10 +107,64 @@ class FinishJob(Base):
         used = u.add_job_part(j["id"], {"num": "1", "qty": 1})
         left = u.add_job_part(j["id"], {"num": "1", "qty": 1})
         for _ in range(2):          # saying it twice doesn't take them out twice
-            u.finish_job(j["id"], [used["id"]])
+            u.finish_jobs({j["id"]: [used["id"]]})
             self.assertEqual(u.inv_item(inv["id"])["qty"], 2)
         self.assertEqual((u.job(j["id"])["status"], used["status"], left["status"]), ("done", "installed", "stock"))
         self.assertEqual(u.held(), {})
+
+    def test_undo_finish(self):
+        u = userdata.UserData()
+        inv = u.save_inv({"name": "pad", "num": "1", "qty": 3})
+        j = u.new_job("brakes", status="in_progress")
+        a = u.add_job_part(j["id"], {"num": "1", "qty": 2})
+        b = u.add_job_part(j["id"], {"num": "2", "qty": 1})
+        token = u.finish_jobs({j["id"]: [a["id"], b["id"]]})
+        self.assertEqual(u.inv_item(inv["id"])["qty"], 1)
+        self.assertTrue(u.undo(token))
+        self.assertEqual((j["status"], j["completed"], a["status"], b["status"], u.inv_item(inv["id"])["qty"]),
+                         ("in_progress", "", "stock", "needed", 3))
+        self.assertFalse(u.undo(token))
+
+    def test_reopen_and_planned(self):
+        u = userdata.UserData()
+        j = u.new_job("brakes")
+        u.finish_jobs({j["id"]: []})
+        j["done"], day = True, j["completed"]           # done by an old version
+        token = u.reopen_job(j["id"])
+        self.assertEqual(u.job_view(j)["status"], "in_progress")
+        u.undo(token)
+        self.assertEqual((j["status"], j["completed"]), ("done", day))
+        u.update_job(j["id"], status="planned")
+        self.assertEqual(u.job_view(j)["status"], "planned")
+
+
+class Undo(Base):
+    def test_deleted_jobs_and_their_photos(self):
+        u = userdata.UserData()
+        ids = [u.new_job(n)["id"] for n in "abc"]
+        src = os.path.join(self.home, "x.jpg")
+        open(src, "wb").close()
+        photo = os.path.join(u.photos, u.add_job_photo(ids[0], src))
+        names = [j["name"] for j in u.jobs()]
+        token = u.delete_jobs([ids[0], ids[2]])
+        self.assertEqual([j["name"] for j in u.jobs()], ["b"])
+        self.assertTrue(u.undo(token) and os.path.exists(photo))
+        self.assertEqual([j["name"] for j in userdata.UserData().jobs()], names)
+        token = u.delete_jobs([ids[0]])
+        u.delete_jobs([ids[1]])                         # the first can't come back now, so its photo goes
+        self.assertFalse(u.undo(token) or os.path.exists(photo))
+
+    def test_removed_part_and_inventory_links(self):
+        u = userdata.UserData()
+        inv = u.save_inv({"name": "pad", "num": "1", "qty": 3})
+        j = u.new_job("brakes")
+        parts = [u.add_job_part(j["id"], {"num": "1", "name": n}) for n in "ab"]
+        u.undo(u.remove_job_part(j["id"], parts[0]["id"]))
+        self.assertEqual([p["name"] for p in j["parts"]], ["a", "b"])
+        token = u.delete_invs([inv["id"]])
+        self.assertEqual((u.inventory(), parts[0]["inv"]), ([], ""))
+        u.undo(token)
+        self.assertEqual((len(u.inventory()), parts[0]["inv"]), (1, inv["id"]))
 
 
 if __name__ == "__main__":

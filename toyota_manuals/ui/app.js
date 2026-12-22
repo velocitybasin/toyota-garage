@@ -27,7 +27,11 @@ for (const b of document.querySelectorAll(".nav-item")) b.addEventListener("clic
 
 // ---- modals and menus ---------------------------------------------------------------------------------
 
-function openModal(id) { $(id).hidden = false; }
+function openModal(id) { $(id).hidden = false; delete $(id).dataset.typed; }
+document.addEventListener("input", (e) => {        // typed text that Esc shouldn't throw away without asking
+  const m = e.target.closest(".modal");
+  if (m && e.target.matches("textarea, input:not([type=checkbox], [type=radio], [type=search])")) m.dataset.typed = "1";
+});
 function closeModal(id) { $(id).hidden = true; }
 document.addEventListener("click", (e) => {
   const c = e.target.closest("[data-close]");
@@ -41,7 +45,11 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     $("menu").hidden = true;
-    for (const m of document.querySelectorAll(".modal")) if (!m.hidden && m.id !== "m-login") m.hidden = true;
+    for (const m of document.querySelectorAll(".modal")) {
+      if (m.hidden || m.id === "m-login") continue;
+      if (m.dataset.typed && !window.confirm("Close this without saving what you typed?")) continue;
+      m.hidden = true;
+    }
   }
 });
 
@@ -192,7 +200,7 @@ function removeCar(c) {
   $("rm-text").textContent = c.combined
     ? "It's part of a shared site with other cars, so its files stay where they are. You can add it back with Import."
     : c.linked ? "It's in " + c.path + ". The folder stays where it is. You can add it back with Import."
-    : "Its saved pages, notes and jobs are kept.";
+    : "Its bookmarks, notes and jobs are kept.";
   $("rm-delete-wrap").hidden = !c.in_library;
   $("rm-delete").checked = false;
   $("rm-delete-sub").textContent = c.size ? bytes(c.size) + " in " + c.path : c.path;

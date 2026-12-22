@@ -118,7 +118,7 @@
   <!-- Jobs -->
   <section class="view" id="view-jobs" hidden>
     <div id="jobs-home">
-      <div class="view-head"><h1>Repair jobs</h1>
+      <div class="view-head"><h1>Jobs</h1>
         <div class="head-actions">
           <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="jobs-filter" type="search" placeholder="Search jobs, cars, notes" aria-label="Search jobs"></label>
           <select id="jobs-sort" aria-label="Sort"><option value="updated">Recently updated</option><option value="date">Date</option><option value="car">Car</option><option value="category">Category</option><option value="name">Name</option></select>
@@ -433,7 +433,7 @@
 <div class="modal" id="m-jobpart" hidden>
   <div class="dialog">
     <h2 id="jp-title">Add a part to this job</h2>
-    <label id="jp-search-row">From your parts<input id="jp-search" list="jp-inv" placeholder="Type to pick from inventory, or fill in below"></label>
+    <label id="jp-search-row">From your inventory<input id="jp-search" list="jp-inv" placeholder="Type to pick one, or fill in below"></label>
     <datalist id="jp-inv"></datalist>
     <div class="row2"><label>Name<input id="jp-name"></label><label>Part number<input id="jp-num" spellcheck="false"></label></div>
     <div class="row3"><label>Quantity<input id="jp-qty" type="number" min="1" value="1"></label>
@@ -505,7 +505,7 @@
 </div>
 
 <div id="menu" class="menu" hidden></div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
 
 <script src="common.js"></script>
 <script src="app.js"></script>

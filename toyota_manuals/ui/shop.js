@@ -414,8 +414,9 @@ function jobCard(j) {
   const partBits = [];
   if (pc.needed) partBits.push(pc.needed + " needed");
   if (pc.ordered) partBits.push(pc.ordered + " ordered");
-  const have = (pc.stock || 0) + (pc.received || 0) + (pc.installed || 0);
+  const have = (pc.stock || 0) + (pc.received || 0);
   if (have) partBits.push(have + " on hand");
+  if (pc.installed) partBits.push(pc.installed + " installed");
   const pct = j.tasks_total ? Math.round(j.tasks_done / j.tasks_total * 100) : (j.status === "done" ? 100 : 0);
   const box = el("input", { type: "checkbox", class: "pick", title: "Select", checked: jobPicked.has(j.id) });
   box.addEventListener("click", (e) => e.stopPropagation());
@@ -433,23 +434,39 @@ function jobCard(j) {
         j.total_cost && +j.total_cost ? "$" + j.total_cost : ""].filter(Boolean).join(" · ") })));
 }
 
+// "Deleted." with an Undo button.  token: what the API call returned; after: draw the page again
+function undoToast(text, token, after) {
+  toast(text, 10000, token ? ["Undo", async () => {
+    try { toast(await call("undo", token) ? "Undone." : "That can't be undone any more."); } catch (e) { toast(e.message); }
+    after(); navCounts();
+  }] : null);
+}
+const again = (id) => () => { if (view === "jobs" && (!id || jobOpen === id)) renderJobs(); };   // unless you went elsewhere
+async function reopenJob(j) {
+  try { undoToast("\u201c" + j.name + "\u201d is in progress again.", await call("reopen_job", j.id), again()); } catch (e) { toast(e.message); }
+  renderJobs(); navCounts();
+}
+
 const jobPicked = new Set();
 function jobMenu(btn, j) {
   popupMenu(btn, [
     ["Open", () => openJob(j.id)],
-    j.status === "done" ? ["Reopen", async () => { await call("update_job", j.id, { status: "planned" }); renderJobs(); navCounts(); }]
+    j.status === "done" ? ["Reopen", () => reopenJob(j)]
                         : ["Mark done", () => finishJobs([j], () => renderJobs())],
     "-",
-    ["Delete…", () => deleteJobs([j.id])],
+    ["Delete job", () => deleteJobs([j.id])],
   ]);
 }
 async function deleteJobs(ids) {
   const names = jobs.filter((j) => ids.includes(j.id)).map((j) => j.name);
   if (!names.length) return;
-  if (!window.confirm(ids.length === 1 ? "Delete the job \u201c" + names[0] + "\u201d? Its photos are deleted too."
-      : "Delete " + ids.length + " jobs? Their photos are deleted too.")) return;
-  for (const id of ids) { try { await call("delete_job", id); } catch (e) { toast(e.message); } jobPicked.delete(id); }
-  toast(ids.length === 1 ? "Job deleted." : ids.length + " jobs deleted.");
+  if (ids.length > 1 && !window.confirm("Delete " + ids.length + " jobs with their photos?")) return;
+  try {
+    const token = await call("delete_jobs", ids);
+    for (const id of ids) jobPicked.delete(id);
+    if (ids.includes(jobOpen)) jobOpen = null;
+    undoToast(ids.length === 1 ? "Deleted \u201c" + names[0] + "\u201d." : ids.length + " jobs deleted.", token, again());
+  } catch (e) { toast(e.message); }
   renderJobs(); navCounts();
 }
 function drawJobBar() {
@@ -481,7 +498,11 @@ async function finishJobs(list, after) {
   $("fj-save").focus();
 }
 async function finishNow(list, used, after) {
-  try { for (const j of list) await call("finish_job", j.id, used[j.id] || []); } catch (e) { toast(e.message); }
+  const were = list.every((j) => j.status === "done");
+  try {
+    const token = await call("finish_jobs", Object.fromEntries(list.map((j) => [j.id, used[j.id] || []])));
+    undoToast(were ? "Parts updated." : list.length > 1 ? list.length + " jobs marked done." : "\u201c" + list[0].name + "\u201d is done.", token, again());
+  } catch (e) { toast(e.message); }
   if (after) after();
   navCounts();
 }
@@ -505,6 +526,11 @@ async function openJob(id) {
   page.hidden = false;
   const save = async (values) => { try { await call("update_job", id, values); } catch (e) { toast(e.message); } };
 
+  const removeFrom = async (text, ...what) => {
+    try { undoToast(text, await call(...what), again(id)); } catch (e) { toast(e.message); }
+    openJob(id); navCounts();
+  };
+
   // header
   const name = el("input", { class: "title-input", value: j.name, "aria-label": "Job name" });
   name.addEventListener("change", () => save({ name: name.value }));
@@ -513,13 +539,6 @@ async function openJob(id) {
   const cur = cars.find((c) => c.gid === j.gid || c.id === j.car);
   carSel.value = cur ? cur.id : "";
   carSel.addEventListener("change", () => save(carSel.value ? { car: carSel.value } : { car: null, car_name: "" }).then(() => openJob(id)));
-  const statusSel = el("select", { "aria-label": "Status" }, ...["planned", "in_progress", "done"].map((k) => el("option", { value: k, text: JOB_STATUS[k] })));
-  statusSel.value = j.status === "waiting" ? "planned" : j.status;
-  statusSel.addEventListener("change", () => {
-    if (statusSel.value !== "done") { save({ status: statusSel.value }).then(() => openJob(id)); return; }
-    statusSel.value = j.status === "waiting" ? "planned" : j.status;      // until it's confirmed
-    finishJobs([j], () => openJob(id));
-  });
   const catSel = el("select", { "aria-label": "Category" });
   categorySelect(catSel, j.category);
   catSel.addEventListener("change", () => save({ category: catSel.value }));
@@ -528,16 +547,24 @@ async function openJob(id) {
   const when = el("input", { type: "date", value: j.status === "done" ? (j.completed || "") : (j.planned_for || "") });
   when.addEventListener("change", () => save(j.status === "done" ? { completed: when.value } : { planned_for: when.value }));
 
+  // the one place that shows the status, and where it's changed.  "Waiting on parts" comes from the parts.
+  const setStatus = (k) => save({ status: k }).then(() => { openJob(id); navCounts(); });
+  const statusBtn = el("button", { class: "status-pill status-btn " + j.shown_status, title: "Change the status", "data-menu": "1", "aria-haspopup": "menu",
+    text: JOB_STATUS[j.shown_status] + " ▾", onclick: (e) => popupMenu(e.currentTarget, [
+      ["Planned", () => setStatus("planned")], ["In progress", () => (j.status === "done" ? reopenJob(j) : setStatus("in_progress"))],
+      ["Done", () => { if (j.status !== "done") finishJobs([j], () => openJob(id)); }]]
+      .map(([label, fn]) => [(label === JOB_STATUS[j.status === "waiting" ? "planned" : j.status] ? "✓ " : "") + label, fn])) });
+
   const head = el("div", { class: "jd-head" },
     el("button", { class: "btn ghost small", text: "‹ All jobs", onclick: () => { jobOpen = null; renderJobs(); } }),
-    el("div", { class: "job-title-row" }, name, el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] })),
+    el("div", { class: "job-title-row" }, name, statusBtn,
+      j.status === "done" ? el("button", { class: "btn", text: "Reopen", onclick: () => reopenJob(j) })
+                          : el("button", { class: "btn primary", text: "Mark done", onclick: () => finishJobs([j], () => openJob(id)) }),
+      el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [["Delete job", () => deleteJobs([id])]]) }, svgIcon(ICONS.more))),
     el("div", { class: "job-fields" },
-      el("label", {}, "Car", carSel), el("label", {}, "Category", catSel), el("label", {}, "Status", statusSel),
-      el("label", {}, "Mileage", miles), el("label", {}, j.status === "done" ? "Done on" : "Planned for", when),
-      el("button", { class: "btn ghost small danger-text", text: "Delete job", onclick: async () => {
-        if (!confirmInline(page, "Delete this job? Its photos are deleted too.")) return;
-        await call("delete_job", id); jobOpen = null; renderJobs(); navCounts(); } })));
-  if (j.shown_status === "waiting") head.append(el("div", { class: "note-bar", text: "Waiting on parts: " + j.part_counts.ordered + " ordered. It moves on when you mark them received." }));
+      el("label", {}, "Car", carSel), el("label", {}, "Category", catSel),
+      el("label", {}, "Mileage", miles), el("label", {}, j.status === "done" ? "Done on" : "Planned for", when)));
+  if (j.shown_status === "waiting") head.append(el("div", { class: "note-bar", text: j.part_counts.ordered + " part" + (j.part_counts.ordered > 1 ? "s are" : " is") + " ordered. When you set " + (j.part_counts.ordered > 1 ? "them" : "it") + " to On hand, the job goes back to " + JOB_STATUS[j.status].toLowerCase() + "." }));
   const unused = j.status === "done" ? (j.parts || []).filter((p) => p.status === "stock" || p.status === "received").length : 0;
   if (unused) head.append(el("div", { class: "note-bar" }, document.createTextNode(unused + " part" + (unused > 1 ? "s" : "") + " of this finished job "
     + (unused > 1 ? "are" : "is") + " still counted in your inventory. "), el("button", { class: "linkish", text: unused > 1 ? "Were they used?" : "Was it used?", onclick: () => finishJobs([j], () => openJob(id)) })));
@@ -552,7 +579,17 @@ async function openJob(id) {
     txt.addEventListener("change", () => { t.text = txt.value; saveList(); });
     return el("div", { class: "check-row" + (t.done ? " done" : "") }, box, txt,
       el("button", { class: "icon-btn", title: "Move up", text: "↑", disabled: i === 0, onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); saveList(); } }),
-      el("button", { class: "icon-btn", title: "Remove", text: "✕", onclick: () => { list.splice(i, 1); saveList(); } }));
+      el("button", { class: "icon-btn", title: "Remove", text: "✕", onclick: async () => {
+        list.splice(i, 1);
+        await saveList();
+        toast("Step removed.", 10000, ["Undo", async () => {        // into the list as it is by then
+          const now = await call("job", id).catch(() => null);
+          if (!now) return;
+          now.checklist.splice(i, 0, t);
+          await save({ checklist: now.checklist });
+          again(id)();
+        }]);
+      } }));
   }));
   const addStep = el("input", { placeholder: "Add a step and press Enter" });
   addStep.addEventListener("keydown", (e) => { if (e.key === "Enter" && addStep.value.trim()) { list.push({ text: addStep.value.trim(), done: false }); saveList(); } });
@@ -563,17 +600,17 @@ async function openJob(id) {
     const st = el("select", { class: "small-select" }, ...["needed", "ordered", "stock", "installed"].map((k) => el("option", { value: k, text: PART_STATUS[k] })));
     st.value = p.status === "received" ? "stock" : p.status;
     st.addEventListener("change", async () => { await call("set_job_part", id, p.id, { status: st.value }); openJob(id); navCounts(); });
-    const stock = p.on_hand == null ? "" : p.on_hand + " in stock";
+    const stock = p.on_hand == null ? "" : p.on_hand + " on hand";
     return el("tr", {},
-      el("td", {}, el("button", { class: "part-link", title: p.inv ? "Show in Parts" : "Add to your parts inventory", text: p.name || "(no name)",
+      el("td", {}, el("button", { class: "part-link", title: p.inv ? "Show in Parts" : "Add to your inventory", text: p.name || "(no name)",
         onclick: () => openInvPart(p, j) }), partNum(p.num)),
       el("td", { class: "num", text: "× " + p.qty }),
       el("td", {}, st, el("div", { class: "muted small", text: p.status === "ordered" && p.ordered_on ? "ordered " + p.ordered_on : stock })),
       el("td", { class: "num" }, el("div", { text: money(p.price) }), p.cost ? el("div", { class: "muted small", text: "paid " + money(p.cost) }) : null),
       el("td", { class: "row-actions" },
-        p.num || p.link ? el("button", { class: "btn ghost small", text: "Lookup", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
+        p.num || p.link ? el("button", { class: "btn ghost small", text: "Look up", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
         el("button", { class: "btn ghost small", text: "Edit", onclick: () => editJobPart(id, p) }),
-        el("button", { class: "icon-btn", title: "Remove from job", text: "✕", onclick: async () => { await call("remove_job_part", id, p.id); openJob(id); navCounts(); } })));
+        el("button", { class: "icon-btn", title: "Remove from job", text: "✕", onclick: () => removeFrom("Part removed from the job.", "remove_job_part", id, p.id) })));
   });
   const partsTable = partRows.length ? el("table", { class: "table" },
     el("thead", {}, el("tr", {}, el("th", { text: "Part" }), el("th", { class: "num", text: "Qty" }), el("th", { text: "Status" }), el("th", { class: "num", text: "Dealer price" }), el("th", {}))),
@@ -583,7 +620,7 @@ async function openJob(id) {
   const pages = (j.pages || []).map((p, i) => el("div", { class: "page-row" },
     el("button", { class: "linkish", text: p.title || p.page, onclick: () => openCar(p.car, p.page) }),
     el("span", { class: "muted small", text: [p.car_name, p.manual].filter(Boolean).join(" › ") }),
-    el("button", { class: "icon-btn", title: "Remove", text: "✕", onclick: async () => { await call("unpin", id, p.car, p.page); openJob(id); } })));
+    el("button", { class: "icon-btn", title: "Remove", text: "✕", onclick: () => removeFrom("Page removed from the job.", "unpin", id, p.car, p.page) })));
 
   // notes
   const notes = el("textarea", { rows: 5, placeholder: "Torque specs, what you found, what to check next time…" });
@@ -593,7 +630,7 @@ async function openJob(id) {
   // photos
   const photos = el("div", { class: "photo-grid" }, ...(j.photo_urls || []).map((ph) => el("div", { class: "photo" },
     ph.url ? el("img", { src: ph.url, alt: "", onclick: () => call("open_job_photo", ph.name) }) : el("div", { class: "muted small", text: ph.name }),
-    el("button", { class: "icon-btn on-photo", title: "Remove photo", text: "✕", onclick: async () => { await call("remove_job_photo", id, ph.name); openJob(id); } }))),
+    el("button", { class: "icon-btn on-photo", title: "Remove photo", text: "✕", onclick: () => removeFrom("Photo removed.", "remove_job_photo", id, ph.name) }))),
     el("button", { class: "photo add", title: "Add photos", onclick: async () => { try { if (await call("add_job_photo", id)) openJob(id); } catch (e) { toast(e.message); } } },
       svgIcon(ICONS.photo), el("span", { class: "small", text: "Add photos" })));
 
@@ -613,8 +650,6 @@ async function openJob(id) {
         el("div", { class: "panel" }, el("h3", { text: "Photos" }), photos))));
 }
 
-function confirmInline(_page, text) { return window.confirm(text); }
-
 function partNum(num) {
   if (!num) return null;
   return el("div", { class: "muted small" }, el("span", { class: "mono selectable", text: num }),
@@ -631,7 +666,7 @@ async function openInvPart(p, j) {
   if (item) { show("parts"); editPart(item); return; }
   // not in the inventory yet: start a new inventory part from it
   editPart(null);
-  $("pt-title").textContent = "Add to your parts";
+  $("pt-title").textContent = "Add to your inventory";
   $("pt-name").value = p.name || ""; $("pt-num").value = p.num || ""; $("pt-cost").value = p.cost || ""; $("pt-link").value = p.link || "";
   $("pt-qty").value = 0;
   const c = cars.find((x) => x.gid === j.gid);
@@ -730,7 +765,7 @@ async function renderParts() {
     return;
   }
   $("parts-table").replaceChildren(el("table", { class: "table parts" },
-    el("thead", {}, el("tr", {}, el("th", { class: "pick-col" }, pickAll(list)), ...["Part", "Fits", "Category", "On hand", "Price", ""].map((h, i) => el("th", { class: i === 3 || i === 4 ? "num" : "", text: h })))),
+    el("thead", {}, el("tr", {}, el("th", { class: "pick-col" }, pickAll(list)), ...["Part", "Fits", "Category", "On hand", "Dealer price", ""].map((h, i) => el("th", { class: i === 3 || i === 4 ? "num" : "", text: h })))),
     el("tbody", {}, ...list.map((p) => el("tr", { class: "clickable" + (partPicked.has(p.id) ? " picked" : ""), onclick: (e) => { if (!e.target.closest("button, input")) editPart(p); } },
       el("td", { class: "pick-col" }, pickBox(p)),
       el("td", {}, el("div", { class: "strong", text: p.name }), el("div", { class: "muted small" },
@@ -745,7 +780,7 @@ async function renderParts() {
       el("td", { class: "num" }, el("div", { text: money(p.price) || money(p.cost) }),
         p.price && p.cost && money(p.price) !== money(p.cost) ? el("div", { class: "muted small", text: "paid " + money(p.cost) }) : null),
       el("td", { class: "row-actions" },
-        p.num || p.link ? el("button", { class: "btn ghost small", text: "Lookup", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
+        p.num || p.link ? el("button", { class: "btn ghost small", text: "Look up", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
         el("button", { class: "icon-btn", title: "Delete this part", onclick: () => deleteParts([p.id]) }, svgIcon(ICONS.trash))))))));
   drawPartBar();
 }
@@ -770,11 +805,12 @@ function drawPartBar() {
 async function deleteParts(ids) {
   const names = inv.filter((p) => ids.includes(p.id)).map((p) => p.name);
   if (!names.length) return;
-  const held = inv.filter((p) => ids.includes(p.id) && p.held).length;
-  if (!window.confirm((ids.length === 1 ? "Delete \u201c" + names[0] + "\u201d from your parts?" : "Delete " + ids.length + " parts from your parts list?")
-      + (held ? " Jobs that use them keep their part lines." : ""))) return;
-  for (const id of ids) { try { await call("delete_part", id); } catch (e) { toast(e.message); } partPicked.delete(id); }
-  toast(ids.length === 1 ? "Part deleted." : ids.length + " parts deleted.");
+  if (ids.length > 1 && !window.confirm("Delete " + ids.length + " parts from your inventory? Jobs that use them keep their part lines.")) return;
+  try {
+    const token = await call("delete_parts", ids);
+    for (const id of ids) partPicked.delete(id);
+    undoToast(ids.length === 1 ? "Deleted \u201c" + names[0] + "\u201d." : ids.length + " parts deleted.", token, () => { if (view === "parts") renderParts(); });
+  } catch (e) { toast(e.message); }
   renderParts(); navCounts();
 }
 $("parts-bar-delete").addEventListener("click", () => deleteParts([...partPicked]));
@@ -795,10 +831,10 @@ function renderOrder() {
         p.ordered_on ? el("div", { class: "muted small", text: "ordered " + p.ordered_on }) : null),
       el("td", { class: "num", text: money(p.price || p.cost) }),
       el("td", { class: "row-actions" },
-        p.num || p.link ? el("button", { class: "btn ghost small", text: "Lookup", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
+        p.num || p.link ? el("button", { class: "btn ghost small", text: "Look up", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
         el("button", { class: "btn ghost small", text: "Edit", onclick: () => { if (p.kind === "job") editJobPart(p.job, p, () => { renderParts(); navCounts(); }); else { const it = inv.find((x) => x.id === p.inv); if (it) editPart(it); } } }),
         p.kind === "job" && p.status === "needed" ? el("button", { class: "btn small", text: "Mark ordered", onclick: async () => { await call("set_job_part", p.job, p.id, { status: "ordered" }); renderParts(); navCounts(); } }) : null,
-        p.kind === "job" && p.status === "ordered" ? el("button", { class: "btn small", text: "Received", onclick: async () => { await call("set_job_part", p.job, p.id, { status: "stock" }); renderParts(); navCounts(); } }) : null))))));
+        p.kind === "job" && p.status === "ordered" ? el("button", { class: "btn small", text: "Mark received", onclick: async () => { await call("set_job_part", p.job, p.id, { status: "stock" }); renderParts(); navCounts(); } }) : null))))));
 }
 
 for (const t of document.querySelectorAll("#view-parts .tab")) t.addEventListener("click", () => { partsTab = t.dataset.ptab; renderParts(); });
@@ -860,10 +896,7 @@ $("pt-save").addEventListener("click", async () => {
   }
   catch (e) { toast(e.message, 6000); }
 });
-$("pt-delete").addEventListener("click", async () => {
-  if (!ptEditing || !window.confirm("Delete " + ptEditing.name + " from your parts?")) return;
-  try { await call("delete_part", ptEditing.id); closeModal("m-part"); renderParts(); navCounts(); } catch (e) { toast(e.message); }
-});
+$("pt-delete").addEventListener("click", () => { if (ptEditing) { closeModal("m-part"); deleteParts([ptEditing.id]); } });
 $("pt-open").addEventListener("click", () => {
   const link = $("pt-link").value.trim(), num = $("pt-num").value.trim();
   if (link) call("open_url", link).catch((e) => toast(e.message));
@@ -891,10 +924,10 @@ function renderMine(r) {
   const parts = (r && r.parts) || [], js = (r && r.jobs) || [];
   if (!parts.length && !js.length) { box.replaceChildren(); return; }
   box.replaceChildren(el("div", { class: "mine" },
-    parts.length ? el("div", {}, el("div", { class: "day-label", text: "Your parts" }), ...parts.map((p) => el("button", { class: "hit", onclick: () => { show("parts"); editPart(p); } },
+    parts.length ? el("div", {}, el("div", { class: "day-label", text: "Parts inventory" }), ...parts.map((p) => el("button", { class: "hit", onclick: () => { show("parts"); editPart(p); } },
       el("div", { class: "hit-row" }, el("div", { class: "hit-title", text: p.name }), el("span", { class: "tag", text: (p.qty || 0) + " on hand" })),
       el("div", { class: "hit-where", text: [p.num, p.category, fitsNames(p)].filter(Boolean).join(" · ") })))) : null,
-    js.length ? el("div", {}, el("div", { class: "day-label", text: "Your jobs" }), ...js.map((j) => el("button", { class: "hit", onclick: () => { show("jobs"); openJob(j.id); } },
+    js.length ? el("div", {}, el("div", { class: "day-label", text: "Jobs" }), ...js.map((j) => el("button", { class: "hit", onclick: () => { show("jobs"); openJob(j.id); } },
       el("div", { class: "hit-title", text: j.name }), el("div", { class: "hit-where", text: j.car_name || "" })))) : null));
 }
 

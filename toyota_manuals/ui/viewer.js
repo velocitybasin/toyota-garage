@@ -403,7 +403,7 @@ $("v-fav").addEventListener("click", async () => {
   const on = await call("toggle_favorite", CAR, current.page, current.title, current.manual);
   $("v-fav").innerHTML = on ? "&#9733;" : "&#9734;";
   $("v-fav").classList.toggle("on", on);
-  toast(on ? "Added to favorites." : "Removed from favorites.");
+  toast(on ? "Bookmarked." : "Bookmark removed.");
 });
 $("v-pin").addEventListener("click", async (e) => {
   const r = e.currentTarget.getBoundingClientRect();     // before any await: currentTarget is gone after it
@@ -422,7 +422,7 @@ $("v-pin").addEventListener("click", async (e) => {
     try { const j = await call("new_job", name, CAR); pin(j.id, j.name); } catch (x) { toast(x.message); }
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") make(); if (ev.key === "Escape") m.hidden = true; });
-  m.replaceChildren(el("div", { class: "muted small", style: "padding:4px 10px", text: jobs.length ? "Pin this page to:" : "No open jobs yet. Start one:" }),
+  m.replaceChildren(el("div", { class: "muted small", style: "padding:4px 10px", text: jobs.length ? "Add this page to:" : "No open jobs yet. Start one:" }),
     ...mine.map(row), ...(mine.length && others.length ? [el("hr")] : []), ...others.map(row),
     ...(jobs.length ? [el("hr")] : []),
     el("div", { class: "menu-new" }, input, el("button", { class: "btn small primary", text: "Add", onclick: make })));
@@ -435,7 +435,7 @@ async function pin(id, name) {
   $("menu").hidden = true;
   try {
     await call("pin", id, CAR, current.page, current.title || document.title, current.manual);
-    toast("Pinned to " + name + ". It's on the job's page under Manual pages.");
+    toast("Added to " + name + ". It's on the job's page under Manual pages.");
   } catch (x) { toast(x.message); }
 }
 document.addEventListener("click", (e) => { if (!e.target.closest("#menu") && !e.target.closest("#v-pin")) $("menu").hidden = true;

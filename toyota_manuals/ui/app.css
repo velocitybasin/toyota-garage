@@ -423,3 +423,11 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 #content.full .alert { margin: 8px 10px; }
 #s-parts-url[aria-invalid=true] { border-color: var(--danger); }
 .job-card:focus-visible, .table tr.click-row:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+/* job page: status and undo */
+.status-btn { border: 0; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; cursor: pointer; }
+.status-btn:hover { filter: brightness(.95); }
+.job-title-row .btn, .job-title-row .icon-btn { flex: none; }
+.toast button { margin-left: 14px; font: inherit; font-weight: 600; color: #fff; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.toast { border: 1px solid rgba(255,255,255,.22); }
+.table td .small-select + .muted { white-space: nowrap; }

@@ -23,12 +23,20 @@ async function call(name, ...args) {
   return r.result;
 }
 
-function toast(text, ms = 3500) {
+function toast(text, ms = 3500, action = null) {       // action: ["Undo", function]
   const t = $("toast");
-  t.textContent = text;
+  const later = () => { clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), ms); };
+  t.replaceChildren(document.createTextNode(text));
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action[0];
+    b.addEventListener("click", () => { t.hidden = true; action[1](); });
+    t.append(b);
+  }
+  t.onmouseenter = action ? () => clearTimeout(toast.timer) : null;      // it waits while the mouse is on it
+  t.onmouseleave = action ? later : null;
   t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), ms);
+  later();
 }
 
 function bytes(n) {

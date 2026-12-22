@@ -519,14 +519,21 @@ class Api:
         return self._core.userdata.update_job(job_id, **values)
 
     @result
-    def delete_job(self, job_id):
-        self._core.userdata.delete_job(job_id)
-        return True
+    def delete_jobs(self, job_ids):
+        return self._core.userdata.delete_jobs(job_ids or [])
 
     @result
-    def finish_job(self, job_id, used):
-        self._core.userdata.finish_job(job_id, used or [])
-        return True
+    def finish_jobs(self, used):
+        return self._core.userdata.finish_jobs(used or {})
+
+    @result
+    def reopen_job(self, job_id):
+        return self._core.userdata.reopen_job(job_id)
+
+    @result
+    def undo(self, token):
+        """Take back a delete, a finished job...: the calls that can be undone return a token for this"""
+        return self._core.userdata.undo(token)
 
     @result
     def add_job_part(self, job_id, values):
@@ -541,8 +548,7 @@ class Api:
 
     @result
     def remove_job_part(self, job_id, part_id):
-        self._core.userdata.remove_job_part(job_id, part_id)
-        return True
+        return self._core.userdata.remove_job_part(job_id, part_id)
 
     @result
     def add_job_photo(self, job_id):
@@ -555,8 +561,7 @@ class Api:
 
     @result
     def remove_job_photo(self, job_id, name):
-        self._core.userdata.remove_job_photo(job_id, name)
-        return True
+        return self._core.userdata.remove_job_photo(job_id, name)
 
     # ---- parts inventory ----
     @result
@@ -583,9 +588,8 @@ class Api:
         return item
 
     @result
-    def delete_part(self, inv_id):
-        self._core.userdata.delete_inv(inv_id)
-        return True
+    def delete_parts(self, inv_ids):
+        return self._core.userdata.delete_invs(inv_ids or [])
 
     @result
     def to_order(self):
@@ -872,6 +876,7 @@ class App:
         webview.start(debug=bool(os.environ.get("TM_DEBUG")), private_mode=False,
                       storage_path=os.path.join(core_mod.settings_mod.app_dir(), "webview"))
         self.quitting = True
+        self.core.userdata.forget_undo()
         if self.tray:
             self.tray.stop()
 
