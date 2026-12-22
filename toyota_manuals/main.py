@@ -1011,8 +1011,14 @@ def already_running():
 
 
 def main():
+    from . import updater
+    install = updater.install_args(sys.argv)
+    if install:
+        updater.finish_install(*install)
+        return
     if already_running():
         return
+    threading.Thread(target=updater.clean_up, daemon=True, name="update clean-up").start()
     try:
         app = App()
     except OSError as e:        # a data file is locked or unreadable: stop, rather than start empty over it
