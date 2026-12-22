@@ -114,6 +114,15 @@ const NAV_CSS = `
   #tis-menu a.nav-link[target=manual_frame] i { display: none; }
   #tis-menu a.nav-link.tm-here { background: #fde8eb; color: #c8102e; font-weight: 600; }
   #tis-search-results { padding: 0 8px; }
+  #tm-tools { display: flex; gap: 6px; align-items: center; padding: 8px 12px 2px; }
+  #tm-filter { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 5px 9px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; }
+  #tm-tools button { font: inherit; font-size: 12px; border: 1px solid #cfd4dc; background: #fff; color: #3b4352; border-radius: 7px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  #tm-tools button:hover { border-color: #c8102e; color: #c8102e; }
+  #tm-none { padding: 6px 14px; color: #7a8394; font-size: 12.5px; }
+  .tm-hide { display: none !important; }
+  #tis-menu a.nav-link[data-toggle] svg.tm-ico { width: 17px; height: 17px; flex: none; margin: 0 2px 0 0; fill: none; stroke: #c8102e;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #tis-menu a.nav-link mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0; }
 `;
 const START_CSS = `
   body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #f2f3f5; color: #1d2330; margin: 0; }
@@ -165,6 +174,16 @@ function styleManual(d, st) {
       const search = d.getElementById("tis-search");
       if (search) menu.before(search);
       for (const a of menu.querySelectorAll("a.nav-link[data-toggle]")) a.textContent = cleanLabel(a.textContent);
+      // an icon for each section at the top
+      for (const a of menu.querySelectorAll(":scope > ul > ul > li > a.nav-link[data-toggle]")) {
+        const svg = d.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "tm-ico");
+        const path = d.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", sectionIcon(a.textContent));
+        svg.append(path);
+        a.prepend(svg);
+      }
+      navTools(d, menu);
     }
     markHere(d);
     return NAV_CSS;
@@ -208,6 +227,78 @@ function styleManual(d, st) {
     return START_CSS;
   }
   return "";
+}
+
+// Above the contents: find in the contents (not the whole manual), open all, close all
+function navTools(d, menu) {
+  const box = d.createElement("div");
+  box.id = "tm-tools";
+  const input = d.createElement("input");
+  input.id = "tm-filter"; input.type = "search"; input.placeholder = "Find in contents"; input.autocomplete = "off";
+  const open = d.createElement("button"); open.textContent = "Open all"; open.title = "Open every section";
+  const close = d.createElement("button"); close.textContent = "Close all"; close.title = "Close every section";
+  box.append(input, open, close);
+  menu.before(box);
+  const none = d.createElement("div"); none.id = "tm-none"; none.textContent = "Nothing in the contents matches."; none.hidden = true;
+  menu.before(none);
+  open.addEventListener("click", () => setAll(d, menu, true));
+  close.addEventListener("click", () => { input.value = ""; filterNav(d, menu, ""); setAll(d, menu, false); });
+  let t = null;
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => filterNav(d, menu, input.value), 150); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") { input.value = ""; filterNav(d, menu, ""); } });
+}
+function sectionOf(d, a) { const id = (a.getAttribute("href") || "").slice(1); return id ? d.getElementById(id) : null; }
+function setOpen(a, sec, on) {
+  if (sec) sec.classList.toggle("show", on);
+  a.classList.toggle("collapsed", !on);
+  a.setAttribute("aria-expanded", on ? "true" : "false");
+}
+function setAll(d, menu, on) {
+  for (const a of menu.querySelectorAll("a.nav-link[data-toggle]")) setOpen(a, sectionOf(d, a), on);
+}
+function mark(a, q) {
+  // highlight the words found, keeping the link's icon
+  for (const m of [...a.querySelectorAll("mark")]) m.replaceWith(m.textContent);
+  a.normalize();
+  if (!q) return;
+  for (const node of [...a.childNodes]) {
+    if (node.nodeType !== 3) continue;
+    const i = node.textContent.toLowerCase().indexOf(q);
+    if (i < 0) continue;
+    const hit = node.splitText(i); hit.splitText(q.length);
+    const m = a.ownerDocument.createElement("mark"); m.textContent = hit.textContent; hit.replaceWith(m);
+    break;
+  }
+}
+function filterNav(d, menu, raw) {
+  const q = raw.trim().toLowerCase();
+  const leaves = [...menu.querySelectorAll("a[target=manual_frame]")];
+  const toggles = [...menu.querySelectorAll("a.nav-link[data-toggle]")];
+  for (const el of menu.querySelectorAll(".tm-hide")) el.classList.remove("tm-hide");
+  for (const a of [...leaves, ...toggles]) mark(a, q);
+  d.getElementById("tm-none").hidden = true;
+  if (!q) { setAll(d, menu, false); d.tmHere = null; markHere(d); return; }
+  const words = q.split(/\s+/).filter(Boolean);
+  const hits = (a) => { const t = a.textContent.toLowerCase(); return words.every((w) => t.includes(w)); };
+  const shown = new Set();
+  for (const a of leaves) if (hits(a)) shown.add(a); else (a.closest("li") || a).classList.add("tm-hide");
+  // a section stays when its name matches (all of it shows) or something in it does; deepest sections first
+  let any = shown.size > 0;
+  for (const a of toggles.reverse()) {
+    const sec = sectionOf(d, a);
+    const li = a.closest("li");
+    if (hits(a)) {
+      any = true;
+      if (sec) for (const x of sec.querySelectorAll(".tm-hide")) x.classList.remove("tm-hide");
+      setOpen(a, sec, true);
+      continue;
+    }
+    const inside = sec && [...sec.querySelectorAll("a[target=manual_frame], a.nav-link[data-toggle]")]
+      .some((x) => !x.closest(".tm-hide"));
+    if (inside) setOpen(a, sec, true);
+    else { setOpen(a, sec, false); if (li) li.classList.add("tm-hide"); if (sec) sec.classList.add("tm-hide"); }
+  }
+  d.getElementById("tm-none").hidden = any;
 }
 
 // mark the open page in the contents column and open the sections above it
@@ -375,8 +466,6 @@ $("v-smaller").addEventListener("click", () => { fontScale = Math.max(0.7, +(fon
 $("v-bigger").addEventListener("click", () => { fontScale = Math.min(2.2, +(fontScale + 0.1).toFixed(2)); applyView(); });
 $("v-shop").addEventListener("click", () => {
   shop = !shop;
-  if (shop && fontScale < 1.3) fontScale = 1.3;
-  if (!shop && fontScale === 1.3) fontScale = 1;
   applyView();
 });
 

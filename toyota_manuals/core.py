@@ -650,9 +650,22 @@ class Core:
         jobs = [ud.job_view(j) for j in ud.data.get("jobs", []) if j.get("car") in (g.get("id"), car.path) and j.get("car")]
         jobs = [j for j in jobs if j["status"] != "done"][:5]
 
+        def label(r):
+            # a PDF page has no title of its own: its file name and folder say more than the whole path
+            t = (r.get("title") or "").strip()
+            if t and not t.startswith("/"):
+                return t
+            p = (r.get("page") or "").split("#")[0].rstrip("/")
+            parts = [x for x in p.split("/") if x]
+            name = os.path.splitext(parts[-1])[0].replace("_", " ").strip() if parts else p
+            if p.lower().endswith(".pdf"):
+                where = " / ".join(parts[-3:-1]) if len(parts) > 2 else ""
+                return "PDF: %s%s" % (name, " (%s)" % where if where else "")
+            return name or p
+
         def plist(rows):
-            return "".join("<li><a href='%s'>%s</a><small>%s</small></li>" % (esc(r["page"]), esc(r.get("title") or r["page"]),
-                                                                            esc(r.get("manual", ""))) for r in rows)
+            return "".join("<li><a href='%s' title='%s'>%s</a><small>%s</small></li>" % (
+                esc(r["page"]), esc(r.get("title") or r["page"]), esc(label(r)), esc(r.get("manual", ""))) for r in rows)
         side = ""
         if jobs:
             side += "<section><h3>Open jobs</h3><ul>%s</ul></section>" % "".join(
@@ -667,13 +680,12 @@ class Core:
         if not side:
             side = ("<section><h3>Tips</h3><ul class='tips'><li>Search every manual of this car from the box at the top.</li>"
                     "<li>Use &#9734; to bookmark a page, and the pin to save it to a repair job.</li>"
-                    "<li>Shop mode (the moon) gives big text on a dark page for the garage.</li></ul></section>")
+                    "<li>The moon turns the pages dark; A+ makes the text bigger.</li></ul></section>")
         year = (re.search(r"\b(19|20)\d\d\b", name) or re.search(r"\b(19|20)\d\d\b", g.get("year") or "") or [None])[0]
         hero_art = ("<div class='art photo' style=\"background-image:url('%s')\"></div>" % photo if photo else
                     "<div class='art'><svg viewBox='0 0 150 64'><path d='M8 46 L14 34 Q18 28 28 27 L46 25 L60 12 Q64 9 72 9 L112 9 Q120 9 124 15 L134 27 Q142 29 143 36 L143 46 Z'/>"
                     "<circle cx='38' cy='47' r='9'/><circle cx='116' cy='47' r='9'/></svg></div>")
-        shared = ("<a class='quiet' href='/index.html'>Every car on this site</a>" if car.combined
-                  else "<a class='quiet' href='/index.html'>The download's own contents page</a>")
+        shared = ""
         return """<!DOCTYPE html><html><head><meta charset='utf-8'><title>%(title)s</title><style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#1f2328;--muted:#6b7280;--line:#e5e7eb;--red:#d10a2c;--hover:#f9fafb;--art:#e9ebee;--sil:#a3a9b3}
 @media (prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1d2024;--ink:#e8eaed;--muted:#9aa0a8;--line:#2c3037;--hover:#23262b;--art:#262a30;--sil:#5b616b}}
@@ -693,6 +705,7 @@ h2,h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--m
 .card b{display:block;font-weight:600}.card small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
 ul{list-style:none;margin:0;padding:0}li{padding:6px 0;border-top:1px solid var(--line)}li:first-child{border-top:0;padding-top:0}
+aside{min-width:0}li{overflow-wrap:anywhere}
 li a{color:var(--ink);text-decoration:none;font-weight:500}li a:hover{color:var(--red)}li small{display:block;color:var(--muted);font-size:12px}
 .tips li{color:var(--muted)}.quiet{display:inline-block;margin-top:16px;color:var(--muted);font-size:13px}.quiet:hover{color:var(--red)}
 .muted{color:var(--muted)}@media (max-width:860px){.cols{grid-template-columns:1fr}.art{width:150px;height:80px}}
