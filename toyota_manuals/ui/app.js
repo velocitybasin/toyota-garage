@@ -14,6 +14,7 @@ function show(v) {
   view = v;
   for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.view === v);
   for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== "view-" + v;
+  $("content").classList.toggle("full", v === "manuals");
   if (v === "saved") renderSaved();
   if (v === "jobs") { jobOpen = null; renderJobs(); }
   if (v === "recent") renderRecent();
@@ -204,9 +205,82 @@ function removeCar(c) {
   openModal("m-remove");
 }
 
+let manualsInWindow = false;
 async function openCar(c, page) {
-  try { await call("open_page", c.id || c, page || ""); } catch (e) { toast(e.message, 6000); }
+  const id = c.id || c;
+  try {
+    if (manualsInWindow) await call("open_page", id, page || "");
+    else await openTab(id, page || "");
+  } catch (e) { toast(e.message, 6000); }
 }
+
+// ---- manuals as tabs in this window ---------------------------------------------------------------------
+// Each tab is the manual viewer (viewer.html, served by the car's own local server) in an iframe.  The viewer
+// reaches the app's API through this window: it posts {rpc, name, args} and gets {rpc, result}.
+
+const tabs = [];          // {id, name, frame, tab}
+let activeTab = null;
+
+async function openTab(id, page) {
+  let t = tabs.find((x) => x.id === id);
+  if (t) {
+    if (page) t.frame.contentWindow.postMessage({ goTo: page }, "*");
+  } else {
+    const v = await call("viewer_url", id, page);
+    const frame = el("iframe", { class: "mframe", src: v.url, title: v.name });
+    const tab = el("div", { class: "mtab", role: "tab", title: v.name },
+      el("span", { class: "mtab-name", text: v.name }),
+      el("button", { class: "mtab-x", title: "Close", text: "✕", onclick: (e) => { e.stopPropagation(); closeTab(id); } }));
+    t = { id, name: v.name, frame, tab };
+    tab.addEventListener("click", () => selectTab(id));
+    tab.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(id); });
+    tabs.push(t);
+    $("mtabs").append(tab);
+    $("mframes").append(frame);
+  }
+  selectTab(id);
+}
+function selectTab(id) {
+  activeTab = id;
+  for (const t of tabs) { t.tab.classList.toggle("active", t.id === id); t.frame.hidden = t.id !== id; }
+  drawTabNav();
+  if (view !== "manuals") show("manuals");
+}
+function closeTab(id) {
+  const i = tabs.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const [t] = tabs.splice(i, 1);
+  t.tab.remove(); t.frame.remove();
+  if (activeTab === id) {
+    const next = tabs[i] || tabs[i - 1];
+    if (next) selectTab(next.id); else { activeTab = null; drawTabNav(); show("cars"); }
+  } else drawTabNav();
+}
+function drawTabNav() {
+  $("nav-manuals").hidden = !tabs.length;
+  $("nav-manuals-n").textContent = tabs.length > 1 ? tabs.length : "";
+}
+$("mtab-window").addEventListener("click", async () => {
+  const t = tabs.find((x) => x.id === activeTab);
+  if (!t) return;
+  // ask the viewer which page it is on, so the window opens there
+  t.frame.contentWindow.postMessage({ where: 1 }, "*");
+  const page = await new Promise((res) => { tabWhere = res; setTimeout(() => res(""), 600); });
+  try { await call("open_page", t.id, page); closeTab(t.id); } catch (e) { toast(e.message); }
+});
+let tabWhere = null;
+window.addEventListener("message", async (e) => {
+  const t = tabs.find((x) => x.frame.contentWindow === e.source);
+  if (!t || !e.data || typeof e.data !== "object") return;
+  if ("here" in e.data) { if (tabWhere) { tabWhere(e.data.here || ""); tabWhere = null; } return; }
+  if (e.data.title !== undefined) { t.tab.title = e.data.title; return; }
+  if (!e.data.rpc || typeof e.data.name !== "string" || typeof api[e.data.name] !== "function") return;
+  let r;
+  try { r = await api[e.data.name](...(Array.isArray(e.data.args) ? e.data.args : [])); }
+  catch (x) { r = { ok: false, error: String(x) }; }
+  if (e.data.name === "pin" || e.data.name === "new_job") navCounts();
+  e.source.postMessage({ rpc: e.data.rpc, result: r }, "*");
+});
 async function resumeCar(c) {
   try { await call("resume_car", c.id); toast(c.name + " will carry on downloading."); refreshStatus(); } catch (e) { toast(e.message); }
 }
@@ -654,6 +728,8 @@ async function loadSettings() {
   $("s-wait").value = s.wait;
   $("s-hours").value = s.session_hours;
   $("s-tray").checked = s.close_to_tray;
+  $("s-mwin").checked = !!s.manuals_in_window;
+  manualsInWindow = !!s.manuals_in_window;
   $("s-parts-url").value = s.parts_lookup_url || "";
   loadDataInfo();
   loadUpdateInfo();

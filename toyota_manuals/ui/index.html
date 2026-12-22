@@ -9,6 +9,7 @@
 <nav id="sidebar">
   <div class="brand"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5"></rect><path d="M7 8h4.5v8H7zM12.5 8H17v8h-4.5z"></path></svg><span>Toyota Garage</span></div>
   <button class="nav-item active" data-view="cars"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5.5A2 2 0 0 1 9.4 10h5.2a2 2 0 0 1 1.9 1.5L18 17M4 17v2M20 17v2M7.5 14.5h.01M16.5 14.5h.01"></path></svg><span>Garage</span><span class="count" id="nav-cars"></span></button>
+  <button class="nav-item" data-view="manuals" id="nav-manuals" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8 7h8M8 11h6"></path></svg><span>Manuals</span><span class="count" id="nav-manuals-n"></span></button>
   <button class="nav-item" data-view="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><span>Search</span></button>
   <button class="nav-item" data-view="recent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"></path></svg><span>Recent</span></button>
   <button class="nav-item" data-view="saved"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"></path></svg><span>Bookmarks</span></button>
@@ -39,6 +40,12 @@
   </div>
 
   <!-- Garage -->
+  <section class="view" id="view-manuals" hidden>
+    <div class="mtabs"><div id="mtabs" class="mtab-list" role="tablist"></div>
+      <button class="btn ghost small" id="mtab-window" title="Open this car's manuals in a window of its own">Open in new window</button></div>
+    <div id="mframes" class="mframes"></div>
+  </section>
+
   <section class="view" id="view-cars">
     <div class="view-head">
       <h1>Garage</h1><span class="pill-count" id="cars-count"></span>
@@ -195,6 +202,9 @@
         <div class="s-row"><div><div class="s-label">Keep running when the window is closed</div>
           <div class="muted small">Stays by the clock so downloads keep going. When off, closing quits (and asks first if a download is running).</div></div>
           <label class="switch"><input type="checkbox" id="s-tray" data-setting="close_to_tray"><span></span></label></div>
+        <div class="s-row"><div><div class="s-label">Open manuals in their own window</div>
+          <div class="muted small">When off, each car's manuals open as a tab under Manuals in this window.</div></div>
+          <label class="switch"><input type="checkbox" id="s-mwin" data-setting="manuals_in_window"><span></span></label></div>
         <div class="s-row"><div><div class="s-label">Quit Toyota Garage</div><div class="muted small">Closes the app completely, including background downloads.</div></div>
           <button class="btn" id="s-quit">Quit app</button></div>
       </div>

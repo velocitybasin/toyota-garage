@@ -81,8 +81,25 @@ function applyTheme(choice) {
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 
 // The app's API: window.pywebview.api, once pywebview has added it
+// In a tab of the main window (an iframe, so no pywebview here) the calls go through the main window instead.
 function whenApi(start) {
   const go = () => { api = window.pywebview.api; start(); };
   if (window.pywebview && window.pywebview.api) go();
+  else if (window.parent !== window) { api = parentApi(); start(); }
   else window.addEventListener("pywebviewready", go);
 }
+function parentApi() {
+  const waiting = new Map();
+  let n = 0;
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || !e.data || !e.data.rpc) return;
+    const w = waiting.get(e.data.rpc);
+    if (w) { waiting.delete(e.data.rpc); w(e.data.result); }
+  });
+  return new Proxy({}, { get: (_, name) => (...args) => new Promise((resolve) => {
+    const rpc = ++n;
+    waiting.set(rpc, resolve);
+    window.parent.postMessage({ rpc, name, args }, "*");
+  }) });
+}
+const inTab = window.parent !== window;

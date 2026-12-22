@@ -145,7 +145,7 @@ class Api:
                 "username": s["username"], "remember_password": s["remember_password"], "theme": s["theme"],
                 "session_hours": s["session_hours"], "linked_folders": s["linked_folders"], "version": VERSION,
                 "wkhtmltopdf": pdfs.find_wkhtmltopdf(), "parts_lookup_url": s["parts_lookup_url"],
-                "garage_view": s["garage_view"]}
+                "garage_view": s["garage_view"], "manuals_in_window": s["manuals_in_window"]}
 
     @result
     def save_settings(self, values):
@@ -159,6 +159,8 @@ class Api:
             keep["theme"] = values["theme"]
         if "close_to_tray" in values:
             keep["close_to_tray"] = bool(values["close_to_tray"])
+        if "manuals_in_window" in values:
+            keep["manuals_in_window"] = bool(values["manuals_in_window"])
         if values.get("library_dir"):
             os.makedirs(values["library_dir"], exist_ok=True)
             keep["library_dir"] = values["library_dir"]
@@ -351,8 +353,12 @@ class Api:
         return "http://127.0.0.1:%d/__app/viewer.html?%s" % (port, q)
 
     @result
-    def open_page(self, car_id, page):
-        """The manual viewer for a car, at page (a /t3Portal/... path) or at its front page"""
+    def viewer_url(self, car_id, page=""):
+        """The manual viewer's address for a car, for a tab in the main window"""
+        car = self._viewer_car(car_id)
+        return {"url": self._viewer_url(car, page), "name": car.name, "id": car_id}
+
+    def _viewer_car(self, car_id):
         car = self._core.library.get(car_id)
         if car is None:
             raise login.LoginError("That car isn't in My cars any more.")
@@ -361,6 +367,12 @@ class Api:
                                    "deleted; remove it from My cars, or add its new place with Import." % car.site)
         if not os.path.isfile(os.path.join(car.site, "index.html")) and not car.combined:
             self._core.build_website(car.path)
+        return car
+
+    @result
+    def open_page(self, car_id, page):
+        """The manual viewer for a car in a window of its own, at page (a /t3Portal/... path) or at its front page"""
+        car = self._viewer_car(car_id)
         url = self._viewer_url(car, page)
         key = os.path.normcase(car.path)
         w = self._viewers.get(key)

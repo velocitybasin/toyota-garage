@@ -170,6 +170,7 @@ DEFAULTS = {
     "wait": 0.5,                    # seconds between TIS requests (tis-clone's TIS_WAIT)
     "siid": None,
     "close_to_tray": False,
+    "manuals_in_window": False,     # True: each car's manuals in a window of its own instead of a tab
     "queue": [],
     "hidden_cars": [],
     "logged_in_at": None,           # when the app last logged in to TIS
