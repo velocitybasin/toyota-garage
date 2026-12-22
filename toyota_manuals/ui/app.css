@@ -405,16 +405,26 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 /* manuals as tabs */
 #content.full { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 #view-manuals:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.mtabs { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px 0; background: var(--side); border-bottom: 1px solid var(--line); }
-.mtab-list { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; }
-.mtab { display: flex; align-items: center; gap: 6px; max-width: 230px; padding: 7px 8px 7px 12px; border: 1px solid transparent; border-bottom: 0;
-  border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.mtab:hover { background: var(--hover); color: var(--ink); }
-.mtab.active { background: var(--bg); border-color: var(--line); color: var(--ink); font-weight: 600; margin-bottom: -1px; padding-bottom: 8px; }
-.mtab-name { overflow: hidden; text-overflow: ellipsis; }
-.mtab-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 5px; font-size: 11px; padding: 2px 5px; }
+/* the strip is the page's grey; the open car's tab is the same white as the toolbar under it, so they read as one */
+.mtabs { display: flex; align-items: flex-end; gap: 12px; padding: 8px 12px 0; background: var(--bg); box-shadow: inset 0 -1px var(--line); }
+.mtab-list { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.mtab-list::-webkit-scrollbar { display: none; }
+.mtab { position: relative; display: flex; align-items: center; gap: 9px; flex: 0 1 auto; min-width: 175px; max-width: 260px; height: 40px; padding: 0 8px 0 9px;
+  border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; user-select: none; }
+.mtab:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.mtab.active { background: var(--side); border-color: var(--line); color: var(--ink); font-weight: 600; }
+.mtab.active::before { content: ""; position: absolute; left: 10px; right: 10px; top: -1px; height: 3px; border-radius: 0 0 3px 3px; background: var(--red); }
+.mtab:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; }
+.mtab-art.car-art { flex: none; width: 38px; height: 24px; padding: 0; border-radius: 5px; overflow: hidden; }
+.mtab-art.car-art svg { right: 2px; left: 2px; bottom: 3px; width: 34px; height: 15px; }
+.mtab-art.car-art > :not(svg), .mtab-art.car-art::before { display: none; }
+.mtab:not(.active) .mtab-art { opacity: .7; }
+.mtab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mtab-x { flex: none; width: 22px; height: 22px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 6px; font-size: 11px; padding: 0; }
+.mtab:not(.active) .mtab-x { position: absolute; right: 8px; background: var(--hover); opacity: 0; }      /* leaves the name its room */
+.mtab:hover .mtab-x, .mtab .mtab-x:focus-visible { opacity: 1; }
 .mtab-x:hover { background: var(--line); color: var(--ink); }
-.mtabs > .btn { margin-bottom: 5px; }
+.mtabs > .btn { margin-bottom: 6px; }
 .mframes { flex: 1; min-height: 0; position: relative; }
 .mframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 

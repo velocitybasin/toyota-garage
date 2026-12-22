@@ -92,6 +92,7 @@ async function loadCars() {
   try { localStorage.setItem("carsCache", JSON.stringify(cars.map((c) => (c.photo && c.photo.length > 300000 ? { ...c, photo: null } : c)))); }
   catch (e) { try { localStorage.setItem("carsCache", JSON.stringify(cars.map((c) => ({ ...c, photo: null })))); } catch (x) { /* full */ } }
   renderCars();
+  tabs.forEach(drawTab);
   fillCarFilter();
   navCounts();
 }
@@ -242,11 +243,11 @@ async function openTab(id, page) {
   } else {
     const v = await call("viewer_url", id, page);
     const frame = el("iframe", { class: "mframe", src: v.url, title: v.name });
-    const tab = el("div", { class: "mtab", role: "tab", title: v.name },
-      el("span", { class: "mtab-name", text: v.name }),
-      el("button", { class: "mtab-x", title: "Close", text: "✕", onclick: (e) => { e.stopPropagation(); closeTab(id); } }));
+    const tab = el("div", { class: "mtab", role: "tab", tabindex: "0", title: v.name });
     t = { id, name: v.name, frame, tab };
+    drawTab(t);
     tab.addEventListener("click", () => selectTab(id));
+    tab.addEventListener("keydown", (e) => { if (e.target === tab && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectTab(id); } });
     tab.addEventListener("auxclick", (e) => { if (e.button === 1) closeTab(id); });
     tabs.push(t);
     $("mtabs").append(tab);
@@ -254,9 +255,23 @@ async function openTab(id, page) {
   }
   selectTab(id);
 }
+function drawTab(t) {        // the car's photo or drawing, its name in the garage, and Close
+  const c = cars.find((x) => x.id === t.id || x.gid === t.id);
+  if (c) t.name = c.name;
+  const art = carArt(c || { name: t.name });
+  art.classList.add("mtab-art");
+  t.tab.replaceChildren(art, el("span", { class: "mtab-name", text: t.name }),
+    el("button", { class: "mtab-x", title: "Close", "aria-label": "Close " + t.name, text: "✕", onclick: (e) => { e.stopPropagation(); closeTab(t.id); } }));
+}
+$("mtabs").addEventListener("wheel", (e) => { if (e.deltaY) $("mtabs").scrollLeft += e.deltaY; }, { passive: true });
 function selectTab(id) {
   activeTab = id;
-  for (const t of tabs) { t.tab.classList.toggle("active", t.id === id); t.frame.hidden = t.id !== id; }
+  for (const t of tabs) {
+    t.tab.classList.toggle("active", t.id === id);
+    t.tab.setAttribute("aria-selected", t.id === id ? "true" : "false");
+    t.frame.hidden = t.id !== id;
+    if (t.id === id) t.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   drawTabNav();
   if (view !== "manuals") show("manuals");
 }
