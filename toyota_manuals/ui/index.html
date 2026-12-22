@@ -106,11 +106,14 @@
       <div class="view-head"><h1>Repair jobs</h1>
         <div class="head-actions">
           <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="jobs-filter" type="search" placeholder="Search jobs, cars, notes" aria-label="Search jobs"></label>
-          <select id="jobs-sort" aria-label="Sort"><option value="updated">Recently updated</option><option value="car">Car</option><option value="name">Name</option></select>
+          <select id="jobs-sort" aria-label="Sort"><option value="updated">Recently updated</option><option value="date">Date</option><option value="car">Car</option><option value="category">Category</option><option value="name">Name</option></select>
+          <div class="seg small" id="jobs-layout"><button data-layout="grid" title="Cards"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button><button data-layout="list" title="List"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
+          <button class="btn" id="jobs-export">Export</button>
           <button class="btn primary" id="btn-new-job">+ New job</button>
         </div>
       </div>
       <div class="chips" id="jobs-tabs"></div>
+      <div class="chips" id="jobs-cats"></div>
       <div class="select-bar" id="jobs-bar" hidden><span id="jobs-bar-text"></span><button class="btn small" id="jobs-bar-done">Mark done</button><button class="btn small danger-text" id="jobs-bar-delete">Delete</button><button class="btn ghost small" id="jobs-bar-clear">Clear selection</button></div>
       <div id="jobs-list" class="jobs-grid"></div>
     </div>
@@ -329,6 +332,7 @@
       <button class="choice" id="nc-download"><b>Download its manuals from TIS</b><span>Pick the make, model and year; the manuals download in the background. Needs your TIS login.</span></button>
       <button class="choice" id="nc-plain"><b>Just add the car</b><span>Keep track of it, its jobs and parts now. You can get its manuals any time later.</span></button>
     </div>
+    <div class="actions" id="nc-choices-actions"><button class="btn ghost" data-close>Cancel</button></div>
     <div id="nc-form" hidden>
       <div class="row3">
         <label>Make<select id="nc-make"><option>Toyota</option><option>Lexus</option><option>Scion</option></select></label>
@@ -377,13 +381,31 @@
   </div>
 </div>
 
+<div class="modal" id="m-newjob" hidden>
+  <div class="dialog">
+    <h2>New job</h2>
+    <label>What's the job?<input id="nj-name" placeholder="ie: Front brake pads and rotors"></label>
+    <div class="row2">
+      <label>Car<select id="nj-car"></select></label>
+      <label>Category<select id="nj-cat"></select></label>
+    </div>
+    <div class="row2">
+      <label>Mileage<input id="nj-miles" inputmode="numeric" placeholder="Optional"></label>
+      <label>Planned for<input id="nj-date" type="date"></label>
+    </div>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="nj-save">Create job</button></div>
+  </div>
+</div>
+
 <div class="modal" id="m-jobpart" hidden>
   <div class="dialog">
-    <h2>Add a part to this job</h2>
-    <label>From your parts<input id="jp-search" list="jp-inv" placeholder="Type to pick from inventory, or fill in below"></label>
+    <h2 id="jp-title">Add a part to this job</h2>
+    <label id="jp-search-row">From your parts<input id="jp-search" list="jp-inv" placeholder="Type to pick from inventory, or fill in below"></label>
     <datalist id="jp-inv"></datalist>
     <div class="row2"><label>Name<input id="jp-name"></label><label>Part number<input id="jp-num" spellcheck="false"></label></div>
-    <div class="row2"><label>Quantity<input id="jp-qty" type="number" min="1" value="1"></label><label>Cost each<input id="jp-cost" placeholder="Fetched from the parts site if empty"></label></div>
+    <div class="row3"><label>Quantity<input id="jp-qty" type="number" min="1" value="1"></label>
+      <label>Dealer price<input id="jp-price" placeholder="Fetched from the parts site"></label>
+      <label>What I paid (each)<input id="jp-cost" placeholder="Fill in once bought"></label></div>
     <label>Where to buy / order #<input id="jp-where"></label>
     <p class="muted small" id="jp-stock"></p>
     <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="jp-save">Add</button></div>

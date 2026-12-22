@@ -6,6 +6,8 @@ let garageView = STORE.getItem("garageView") || "grid";
 let jobs = [];
 let jobOpen = null;
 let jobsTab = "open";
+let jobsCat = "";
+let jobsLayout = localStorage.getItem("jobsLayout") || "grid";
 let inv = [];
 let orderList = [];
 let partsTab = "stock";
@@ -196,6 +198,7 @@ $("cars-list").addEventListener("click", () => { garageView = "list"; STORE.setI
 
 function openNewCar() {
   $("nc-choices").hidden = false;
+  $("nc-choices-actions").hidden = false;
   $("nc-form").hidden = true;
   $("nc-title").textContent = "Add a car";
   openModal("m-newcar");
@@ -203,6 +206,7 @@ function openNewCar() {
 $("nc-download").addEventListener("click", () => { closeModal("m-newcar"); openAdd(); });
 $("nc-plain").addEventListener("click", () => {
   $("nc-choices").hidden = true;
+  $("nc-choices-actions").hidden = true;
   $("nc-form").hidden = false;
   for (const k of ["model", "year", "name", "vin"]) $("nc-" + k).value = "";
   $("nc-title").textContent = "Just add the car";
@@ -276,17 +280,32 @@ $("recent-clear").addEventListener("click", async () => {
 
 // ---- jobs ---------------------------------------------------------------------------------------------
 
-async function newJob(c) {
-  const name = await ask("New job", "What's the job?", "");
-  if (!name) return;
-  let car = c ? c.id : "";
-  if (!car && cars.length === 1) car = cars[0].id;
+const JOB_CATEGORIES = ["Maintenance", "Repair", "Diagnosis", "Upgrade", "Inspection", "Other"];
+function categorySelect(sel, value) {
+  sel.replaceChildren(el("option", { value: "", text: "No category" }), ...JOB_CATEGORIES.map((k) => el("option", { value: k, text: k })));
+  sel.value = value || "";
+}
+function newJob(c) {
+  $("nj-name").value = ""; $("nj-miles").value = ""; $("nj-date").value = "";
+  $("nj-car").replaceChildren(el("option", { value: "", text: "No car" }), ...cars.map((x) => el("option", { value: x.id, text: x.name })));
+  $("nj-car").value = c ? c.id : (cars.length === 1 ? cars[0].id : "");
+  categorySelect($("nj-cat"), jobsCat || "");
+  openModal("m-newjob");
+  $("nj-name").focus();
+}
+async function saveNewJob() {
+  const name = $("nj-name").value.trim();
+  if (!name) { toast("Type what the job is."); $("nj-name").focus(); return; }
   try {
-    const j = await call("new_job", name, car || null, {});
+    const j = await call("new_job", name, $("nj-car").value || null,
+      { category: $("nj-cat").value, mileage: $("nj-miles").value.trim(), planned_for: $("nj-date").value });
+    closeModal("m-newjob");
     show("jobs");
     openJob(j.id);
   } catch (e) { toast(e.message); }
 }
+$("nj-save").addEventListener("click", saveNewJob);
+$("nj-name").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNewJob(); });
 $("btn-new-job").addEventListener("click", () => newJob(null));
 
 async function renderJobs() {
@@ -300,13 +319,19 @@ async function renderJobs() {
   $("jobs-tabs").replaceChildren(...tabs.map(([k, label]) => el("button", { class: "chip" + (jobsTab === k ? " active" : ""),
     text: label + (k === "all" ? "" : " · " + (counts[k] || 0)), onclick: () => { jobsTab = k; renderJobs(); } })));
   const q = $("jobs-filter").value.trim().toLowerCase();
+  const catCounts = {};
+  for (const j of jobs) if (j.category) catCounts[j.category] = (catCounts[j.category] || 0) + 1;
+  const cats = JOB_CATEGORIES.filter((k) => catCounts[k] || jobsCat === k);
+  $("jobs-cats").replaceChildren(...(cats.length ? [el("span", { class: "chips-label", text: "Category" }),
+    el("button", { class: "chip" + (jobsCat ? "" : " active"), text: "All", onclick: () => { jobsCat = ""; renderJobs(); } }),
+    ...cats.map((k) => el("button", { class: "chip" + (jobsCat === k ? " active" : ""), text: k + " · " + (catCounts[k] || 0),
+      onclick: () => { jobsCat = jobsCat === k ? "" : k; renderJobs(); } }))] : []));
+  for (const b of document.querySelectorAll("#jobs-layout button")) b.classList.toggle("active", b.dataset.layout === jobsLayout);
   let list = jobs.filter((j) => jobsTab === "all" || (jobsTab === "open" ? j.status !== "done" : j.shown_status === jobsTab));
-  if (q) list = list.filter((j) => [j.name, j.car_name, j.notes].join(" ").toLowerCase().includes(q));
-  const by = $("jobs-sort").value;
-  if (by === "car") list.sort((a, b) => (a.car_name || "").localeCompare(b.car_name || ""));
-  else if (by === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-  else if (jobsTab === "done") list.sort((a, b) => (b.completed || "").localeCompare(a.completed || ""));
-  else list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (jobsCat) list = list.filter((j) => j.category === jobsCat);
+  if (q) list = list.filter((j) => [j.name, j.car_name, j.notes, j.category].join(" ").toLowerCase().includes(q));
+  sortJobs(list);
+  jobsShown = list;
   const box = $("jobs-list");
   for (const id of [...jobPicked]) if (!jobs.some((j) => j.id === id)) jobPicked.delete(id);
   drawJobBar();
@@ -315,11 +340,68 @@ async function renderJobs() {
       "Plan a repair: a checklist, the parts it needs, manual pages, notes and photos. Click + New job, or Add to job in the manual viewer." }));
     return;
   }
-  box.replaceChildren(...list.map(jobCard));
+  box.className = jobsLayout === "list" ? "jobs-table" : "jobs-grid";
+  if (jobsLayout === "list") box.replaceChildren(jobTable(list)); else box.replaceChildren(...list.map(jobCard));
   drawJobBar();
 }
+let jobsShown = [];
+let jobsSortKey = "", jobsSortDir = 1;
+const jobDate = (j) => (j.status === "done" ? j.completed : j.planned_for) || "";
+const jobMiles = (j) => Number(String(j.mileage || "").replace(/[^0-9.]/g, "")) || 0;
+const JOB_COLS = [
+  ["name", "Job", (j) => j.name.toLowerCase()],
+  ["category", "Category", (j) => j.category || "~"],
+  ["car", "Car", (j) => (j.car_name || "~").toLowerCase()],
+  ["status", "Status", (j) => ["in_progress", "waiting", "planned", "done"].indexOf(j.shown_status)],
+  ["mileage", "Mileage", jobMiles],
+  ["date", "Date", (j) => jobDate(j) || "0"],
+  ["cost", "Parts cost", (j) => +j.total_cost || 0],
+];
+function sortJobs(list) {
+  const by = jobsSortKey || $("jobs-sort").value;
+  const col = JOB_COLS.find((c) => c[0] === by);
+  if (col) {
+    const f = col[2];
+    list.sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * jobsSortDir; });
+  } else if (jobsTab === "done") list.sort((a, b) => (b.completed || "").localeCompare(a.completed || ""));
+  else list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+}
+function jobTable(list) {
+  const all = el("input", { type: "checkbox", class: "pick", title: "Select all", checked: list.length && list.every((j) => jobPicked.has(j.id)) });
+  all.addEventListener("change", () => { for (const j of list) all.checked ? jobPicked.add(j.id) : jobPicked.delete(j.id); renderJobs(); });
+  const head = el("tr", {}, el("th", { class: "pick-col" }, all), ...JOB_COLS.map(([k, label]) => el("th", {
+    class: "sortable" + (k === "mileage" || k === "cost" ? " num" : "") + (jobsSortKey === k ? " sorted" : ""),
+    text: label + (jobsSortKey === k ? (jobsSortDir > 0 ? " ▲" : " ▼") : ""),
+    onclick: () => { if (jobsSortKey === k) jobsSortDir = -jobsSortDir; else { jobsSortKey = k; jobsSortDir = k === "date" || k === "cost" || k === "mileage" ? -1 : 1; } renderJobs(); } })),
+    el("th", {}));
+  const rows = list.map((j) => {
+    const box = el("input", { type: "checkbox", class: "pick", checked: jobPicked.has(j.id) });
+    box.addEventListener("click", (e) => e.stopPropagation());
+    box.addEventListener("change", () => { box.checked ? jobPicked.add(j.id) : jobPicked.delete(j.id); drawJobBar(); });
+    return el("tr", { class: "click-row" + (jobPicked.has(j.id) ? " picked" : ""), onclick: () => openJob(j.id) },
+      el("td", { class: "pick-col" }, box),
+      el("td", {}, el("b", { text: j.name }), j.tasks_total ? el("div", { class: "muted small", text: j.tasks_done + "/" + j.tasks_total + " steps" }) : null),
+      el("td", { class: "small", text: j.category || "" }),
+      el("td", { class: "small", text: j.car_name || "" }),
+      el("td", {}, el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] })),
+      el("td", { class: "num small", text: jobMiles(j) ? jobMiles(j).toLocaleString() : "" }),
+      el("td", { class: "small", text: jobDate(j) }),
+      el("td", { class: "num small", text: j.total_cost ? "$" + j.total_cost : "" }),
+      el("td", { class: "row-actions" }, el("button", { class: "icon-btn", title: "More", "data-menu": "1",
+        onclick: (e) => { e.stopPropagation(); jobMenu(e.currentTarget, j); } }, svgIcon(ICONS.more))));
+  });
+  return el("table", { class: "table jobs" }, el("thead", {}, head), el("tbody", {}, ...rows));
+}
+for (const b of document.querySelectorAll("#jobs-layout button")) b.addEventListener("click", () => {
+  jobsLayout = b.dataset.layout; localStorage.setItem("jobsLayout", jobsLayout); renderJobs();
+});
+$("jobs-export").addEventListener("click", async () => {
+  const ids = jobPicked.size ? [...jobPicked] : jobsShown.map((j) => j.id);
+  try { const p = await call("export_jobs", ids); if (p) toast("Saved " + ids.length + " job" + (ids.length === 1 ? "" : "s") + " to " + p, 6000); }
+  catch (e) { toast(e.message); }
+});
 $("jobs-filter").addEventListener("input", () => { jobOpen = null; renderJobs(); });
-$("jobs-sort").addEventListener("change", () => renderJobs());
+$("jobs-sort").addEventListener("change", () => { jobsSortKey = ""; jobsSortDir = 1; renderJobs(); });
 
 function jobCard(j) {
   const pc = j.part_counts || {};
@@ -336,7 +418,7 @@ function jobCard(j) {
   return el("div", { class: "job-card" + (jobPicked.has(j.id) ? " picked" : ""), role: "button", tabindex: "0", onclick: () => openJob(j.id) },
     el("div", { class: "job-top" }, box, el("span", { class: "jc-name", text: j.name }), el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => { e.stopPropagation(); jobMenu(e.currentTarget, j); } }, svgIcon(ICONS.more))),
-    el("div", { class: "muted small", text: [j.car_name || "No car", j.status === "done" && j.completed ? "done " + j.completed : "",
+    el("div", { class: "muted small", text: [j.category, j.car_name || "No car", j.status === "done" && j.completed ? "done " + j.completed : "",
       j.mileage ? Number(String(j.mileage).replace(/,/g, "")).toLocaleString() + " mi" : ""].filter(Boolean).join(" · ") }),
     el("div", { class: "progress-row" }, el("div", { class: "mini-bar" }, el("div", { style: "width:" + pct + "%" })),
       el("span", { class: "small muted", text: j.tasks_total ? j.tasks_done + "/" + j.tasks_total + " steps" : "No steps yet" })),
@@ -399,6 +481,9 @@ async function openJob(id) {
   const statusSel = el("select", { "aria-label": "Status" }, ...["planned", "in_progress", "done"].map((k) => el("option", { value: k, text: JOB_STATUS[k] })));
   statusSel.value = j.status === "waiting" ? "planned" : j.status;
   statusSel.addEventListener("change", () => save({ status: statusSel.value }).then(() => openJob(id)));
+  const catSel = el("select", { "aria-label": "Category" });
+  categorySelect(catSel, j.category);
+  catSel.addEventListener("change", () => save({ category: catSel.value }));
   const miles = el("input", { value: j.mileage || "", placeholder: "Mileage", class: "short", inputmode: "numeric" });
   miles.addEventListener("change", () => save({ mileage: miles.value.trim() }));
   const when = el("input", { type: "date", value: j.status === "done" ? (j.completed || "") : (j.planned_for || "") });
@@ -408,7 +493,7 @@ async function openJob(id) {
     el("button", { class: "btn ghost small", text: "‹ All jobs", onclick: () => { jobOpen = null; renderJobs(); } }),
     el("div", { class: "job-title-row" }, name, el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] })),
     el("div", { class: "job-fields" },
-      el("label", {}, "Car", carSel), el("label", {}, "Status", statusSel),
+      el("label", {}, "Car", carSel), el("label", {}, "Category", catSel), el("label", {}, "Status", statusSel),
       el("label", {}, "Mileage", miles), el("label", {}, j.status === "done" ? "Done on" : "Planned for", when),
       el("button", { class: "btn ghost small danger-text", text: "Delete job", onclick: async () => {
         if (!confirmInline(page, "Delete this job? Its photos are deleted too.")) return;
@@ -442,13 +527,14 @@ async function openJob(id) {
         onclick: () => openInvPart(p, j) }), partNum(p.num)),
       el("td", { class: "num", text: "× " + p.qty }),
       el("td", {}, st, el("div", { class: "muted small", text: p.status === "ordered" && p.ordered_on ? "ordered " + p.ordered_on : stock })),
-      el("td", { class: "num", text: money(p.cost) }),
+      el("td", { class: "num" }, el("div", { text: money(p.price) }), p.cost ? el("div", { class: "muted small", text: "paid " + money(p.cost) }) : null),
       el("td", { class: "row-actions" },
         p.num || p.link ? el("button", { class: "btn ghost small", text: "Lookup", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
+        el("button", { class: "btn ghost small", text: "Edit", onclick: () => editJobPart(id, p) }),
         el("button", { class: "icon-btn", title: "Remove from job", text: "✕", onclick: async () => { await call("remove_job_part", id, p.id); openJob(id); navCounts(); } })));
   });
   const partsTable = partRows.length ? el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, el("th", { text: "Part" }), el("th", { class: "num", text: "Qty" }), el("th", { text: "Status" }), el("th", { class: "num", text: "Price" }), el("th", {}))),
+    el("thead", {}, el("tr", {}, el("th", { text: "Part" }), el("th", { class: "num", text: "Qty" }), el("th", { text: "Status" }), el("th", { class: "num", text: "Dealer price" }), el("th", {}))),
     el("tbody", {}, ...partRows)) : el("div", { class: "muted small", text: "No parts yet. Parts you have in your inventory are held for this job; anything short goes to Parts › To order." });
 
   // pages
@@ -514,12 +600,13 @@ async function openInvPart(p, j) {
 let ptAfterSave = null;
 
 // add a part to a job
-let jpJob = null;
+let jpJob = null, jpEdit = null;
 async function addJobPart(j) {
-  jpJob = j;
+  jpJob = j; jpEdit = null;
+  $("jp-title").textContent = "Add a part to this job"; $("jp-save").textContent = "Add"; $("jp-search-row").hidden = false;
   try { inv = await call("inventory"); } catch (e) { inv = []; }
   $("jp-inv").replaceChildren(...inv.map((p) => el("option", { value: (p.num ? p.num + " · " : "") + p.name })));
-  for (const k of ["search", "name", "num", "cost", "where"]) $("jp-" + k).value = "";
+  for (const k of ["search", "name", "num", "cost", "price", "where"]) $("jp-" + k).value = "";
   $("jp-qty").value = 1;
   $("jp-stock").textContent = "";
   openModal("m-jobpart");
@@ -529,18 +616,34 @@ $("jp-search").addEventListener("change", () => {
   const v = $("jp-search").value;
   const p = inv.find((x) => (x.num ? x.num + " · " : "") + x.name === v);
   if (!p) return;
-  $("jp-name").value = p.name; $("jp-num").value = p.num || ""; $("jp-cost").value = p.price || p.cost || "";
+  $("jp-name").value = p.name; $("jp-num").value = p.num || ""; $("jp-price").value = p.price || ""; $("jp-cost").value = p.cost || "";
   $("jp-stock").textContent = p.free > 0 ? p.free + " free in your inventory; they'll be held for this job." : "None free in your inventory; it goes to To order.";
 });
+// edit a job's part (from the job page or Parts > To order)
+function editJobPart(jobId, p, after) {
+  jpJob = { id: jobId }; jpEdit = { id: p.id, after };
+  $("jp-title").textContent = "Edit part"; $("jp-save").textContent = "Save"; $("jp-search-row").hidden = true;
+  $("jp-name").value = p.name || ""; $("jp-num").value = p.num || ""; $("jp-qty").value = p.qty || 1;
+  $("jp-price").value = p.price || ""; $("jp-cost").value = p.cost || ""; $("jp-where").value = p.where || "";
+  $("jp-stock").textContent = p.status === "ordered" && p.ordered_on ? "Ordered " + p.ordered_on + "." : "";
+  openModal("m-jobpart");
+  $("jp-name").focus();
+}
 $("jp-save").addEventListener("click", async () => {
-  const values = { name: $("jp-name").value.trim(), num: $("jp-num").value.trim(), qty: $("jp-qty").value, cost: $("jp-cost").value.trim(), where: $("jp-where").value.trim() };
+  const values = { name: $("jp-name").value.trim(), num: $("jp-num").value.trim(), qty: $("jp-qty").value, cost: $("jp-cost").value.trim(),
+    price: $("jp-price").value.trim(), where: $("jp-where").value.trim() };
   if (!values.name && !values.num) { toast("Type a name or a part number."); return; }
+  if (jpEdit) {
+    try { await call("set_job_part", jpJob.id, jpEdit.id, values); closeModal("m-jobpart"); toast("Part saved."); (jpEdit.after || (() => openJob(jpJob.id)))(); }
+    catch (e) { toast(e.message); }
+    return;
+  }
   try {
     const p = await call("add_job_part", jpJob.id, values);
     closeModal("m-jobpart");
     toast(p && p.status === "stock" ? "Taken from your inventory." : "Added. It's on the To order list.");
     openJob(jpJob.id); navCounts();
-    if (p && p.num && (!p.cost || !p.name)) {
+    if (p && p.num && (!p.price || !p.name)) {
       // the dealer price is looked up in the background: show it when it comes in
       const jid = jpJob.id;
       for (const ms of [3000, 8000, 20000]) setTimeout(() => { if (jobOpen === jid && view === "jobs" && !$("job-page").contains(document.activeElement)) openJob(jid); }, ms);
@@ -639,17 +742,19 @@ function renderOrder() {
   $("parts-bar").hidden = true;
   if (!orderList.length) { $("parts-table").replaceChildren(el("div", { class: "empty small-empty", text: "Nothing to order. Parts that jobs need and you don't have, and parts at their reorder level, show up here." })); return; }
   $("parts-table").replaceChildren(el("table", { class: "table" },
-    el("thead", {}, el("tr", {}, ...["Part", "For", "Qty", "Status", "Price", ""].map((h, i) => el("th", { class: i === 2 || i === 4 ? "num" : "", text: h })))),
+    el("thead", {}, el("tr", {}, ...["Part", "For", "Qty", "Status", "Dealer price", ""].map((h, i) => el("th", { class: i === 2 || i === 4 ? "num" : "", text: h })))),
     el("tbody", {}, ...orderList.map((p) => el("tr", {},
-      el("td", {}, el("div", { text: p.name || "" }), partNum(p.num)),
+      el("td", {}, p.kind === "job" ? el("button", { class: "part-link", title: "Edit", text: p.name || "(no name)", onclick: () => editJobPart(p.job, p, () => { renderParts(); navCounts(); }) })
+        : el("button", { class: "part-link", title: "Edit", text: p.name || "(no name)", onclick: () => { const it = inv.find((x) => x.id === p.inv); if (it) editPart(it); } }), partNum(p.num)),
       el("td", { class: "small" }, p.kind === "job" ? el("button", { class: "linkish", text: p.job_name + (p.car_name ? " · " + p.car_name : ""),
         onclick: () => { show("jobs"); openJob(p.job); } }) : el("span", { class: "muted", text: "Restock (" + p.free + " left)" })),
       el("td", { class: "num", text: String(p.qty || 1) }),
       el("td", {}, el("span", { class: "status-pill " + (p.status === "ordered" ? "waiting" : "planned"), text: p.status === "low" ? "Low stock" : PART_STATUS[p.status] }),
         p.ordered_on ? el("div", { class: "muted small", text: "ordered " + p.ordered_on }) : null),
-      el("td", { class: "num", text: money(p.cost) }),
+      el("td", { class: "num", text: money(p.price || p.cost) }),
       el("td", { class: "row-actions" },
         p.num || p.link ? el("button", { class: "btn ghost small", text: "Lookup", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
+        el("button", { class: "btn ghost small", text: "Edit", onclick: () => { if (p.kind === "job") editJobPart(p.job, p, () => { renderParts(); navCounts(); }); else { const it = inv.find((x) => x.id === p.inv); if (it) editPart(it); } } }),
         p.kind === "job" && p.status === "needed" ? el("button", { class: "btn small", text: "Mark ordered", onclick: async () => { await call("set_job_part", p.job, p.id, { status: "ordered" }); renderParts(); navCounts(); } }) : null,
         p.kind === "job" && p.status === "ordered" ? el("button", { class: "btn small", text: "Received", onclick: async () => { await call("set_job_part", p.job, p.id, { status: "stock" }); renderParts(); navCounts(); } }) : null))))));
 }
@@ -797,7 +902,7 @@ $("pt-num").addEventListener("change", () => nameFromNumber("pt-num", "pt-name",
   if (r.url && r.title && !$("pt-link").value) $("pt-link").value = r.url;
 }));
 $("jp-num").addEventListener("change", () => nameFromNumber("jp-num", "jp-name", (r) => {
-  if (r.price && !$("jp-cost").value) $("jp-cost").value = r.price;
+  if (r.price) $("jp-price").value = r.price;
 }));
 
 // ---- updates ------------------------------------------------------------------------------------------------

@@ -392,3 +392,12 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .switch input:checked + span::before { transform: translateX(18px); }
 .switch input:focus-visible + span { outline: 2px solid var(--red); outline-offset: 2px; }
 .s-logo { width: 40px; height: 40px; flex: none; fill: none; stroke: var(--red); stroke-width: 1.7; stroke-linejoin: round; }
+
+/* jobs list */
+.jobs-table .table.jobs { width: 100%; }
+.table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.table th.sortable:hover, .table th.sorted { color: var(--ink); }
+.table tr.click-row { cursor: pointer; }
+.table tr.click-row:hover td { background: var(--hover); }
+.table tr.picked td { background: color-mix(in srgb, var(--red) 7%, transparent); }
+#jobs-cats:empty { display: none; }

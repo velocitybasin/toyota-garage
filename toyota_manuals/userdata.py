@@ -83,14 +83,16 @@ class UserData:
         return self.data["jobs"]
 
     JOB_DEFAULTS = {"status": "planned", "checklist": [], "parts": [], "photos": [], "notes": "", "pages": [],
-                    "mileage": "", "planned_for": "", "completed": ""}
+                    "mileage": "", "planned_for": "", "completed": "", "category": ""}
+
+    JOB_CATEGORIES = ("Maintenance", "Repair", "Diagnosis", "Upgrade", "Inspection", "Other")
 
     def new_job(self, name, car=None, car_name=None, **kw):
         with self.lock:
             j = {"id": uuid.uuid4().hex[:10], "name": name.strip() or "New job", "car": car, "car_name": car_name,
                  "created": time.time(), "updated": time.time()}
             j.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.JOB_DEFAULTS.items()})
-            for k in ("status", "notes", "mileage", "planned_for"):
+            for k in ("status", "notes", "mileage", "planned_for", "category"):
                 if kw.get(k):
                     j[k] = kw[k]
             self.data["jobs"].insert(0, j)
@@ -104,7 +106,7 @@ class UserData:
         with self.lock:
             j = self.job(job_id)
             if j:
-                for k in ("name", "notes", "done", "car", "car_name", "status", "mileage", "planned_for", "completed"):
+                for k in ("name", "notes", "done", "car", "car_name", "status", "mileage", "planned_for", "completed", "category"):
                     if k in kw:
                         j[k] = kw[k]
                 if "checklist" in kw:
@@ -207,11 +209,12 @@ class UserData:
             inv = self.inv_find(values.get("num", ""), values.get("name", ""))
             part = {"id": uuid.uuid4().hex[:10], "name": str(values.get("name", "")).strip()[:300],
                     "num": str(values.get("num", "")).strip()[:60], "qty": qty, "cost": str(values.get("cost", "")).strip()[:30],
+                    "price": str(values.get("price", "")).strip()[:30],
                     "link": str(values.get("link", "")).strip()[:1000], "where": str(values.get("where", "")).strip()[:200],
                     "status": "needed", "inv": inv["id"] if inv else "", "ordered_on": "", "received_on": ""}
             if inv:
                 part["name"] = part["name"] or inv.get("name", "")
-                part["cost"] = part["cost"] or inv.get("price") or inv.get("cost", "")
+                part["price"] = part["price"] or inv.get("price", "")
                 part["link"] = part["link"] or inv.get("link", "")
                 free = int(inv.get("qty") or 0) - self.held().get(inv["id"], 0)
                 if free >= qty:
@@ -228,7 +231,7 @@ class UserData:
             part = next((p for p in (j or {}).get("parts", []) if p["id"] == part_id), None)
             if not part:
                 return None
-            for k in ("name", "num", "cost", "link", "where", "ordered_on"):
+            for k in ("name", "num", "cost", "price", "link", "where", "ordered_on"):
                 if k in values:
                     part[k] = str(values[k] or "").strip()[:1000]
             if "qty" in values:
@@ -243,6 +246,7 @@ class UserData:
                     # it arrived: into the inventory, held for this job
                     if inv is None:
                         inv = self.save_inv({"name": part["name"], "num": part["num"], "cost": part.get("cost", ""),
+                                             "price": part.get("price", ""),
                                              "link": part.get("link", ""), "qty": 0,
                                              "fits": [j["car"]] if j.get("car") else []})
                         part["inv"] = inv["id"]
@@ -283,7 +287,7 @@ class UserData:
             if inv.get("min") and free <= int(inv.get("min") or 0):
                 out.append({"kind": "stock", "inv": inv["id"], "name": inv.get("name"), "num": inv.get("num"),
                             "qty": max(1, int(inv.get("min") or 0) + 1 - free), "status": "low", "link": inv.get("link", ""),
-                            "cost": inv.get("price") or inv.get("cost", ""), "on_hand": inv.get("qty"), "free": free})
+                            "price": inv.get("price", ""), "cost": inv.get("cost", ""), "on_hand": inv.get("qty"), "free": free})
         return out
 
     def add_job_photo(self, job_id, src):

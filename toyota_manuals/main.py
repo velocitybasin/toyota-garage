@@ -34,6 +34,19 @@ def result(fn):
     return wrapper
 
 
+def _money(s):
+    try:
+        return float(str(s or 0).replace("$", "").replace(",", "").strip() or 0)
+    except ValueError:
+        return 0.0
+
+
+def job_cost(parts):
+    """What a job's parts cost: what was paid, or the dealer price where nothing was paid yet"""
+    total = sum(_money(p.get("cost") or p.get("price")) * int(p.get("qty") or 1) for p in parts)
+    return "%.2f" % total if total else ""
+
+
 class Api:
     def __init__(self, core):
         self._core = core
@@ -446,10 +459,7 @@ class Api:
             inv = ud.inv_item(p.get("inv")) if p.get("inv") else None
             p["on_hand"] = int(inv.get("qty") or 0) if inv else None
             p["free"] = (int(inv.get("qty") or 0) - held.get(inv["id"], 0)) if inv else None
-        try:
-            v["total_cost"] = "%.2f" % sum(float(str(p.get("cost") or 0).replace("$", "").replace(",", "")) * int(p.get("qty") or 1) for p in parts)
-        except ValueError:
-            v["total_cost"] = ""
+        v["total_cost"] = job_cost(parts)
         return v
 
     @result
@@ -499,7 +509,7 @@ class Api:
     @result
     def add_job_part(self, job_id, values):
         part = self._core.userdata.add_job_part(job_id, values or {})
-        if part is not None and part.get("num") and (not part.get("cost") or not part.get("name")):
+        if part is not None and part.get("num") and (not part.get("price") or not part.get("name")):
             self._price_later(part["num"], job_id=job_id, part_id=part["id"])
         return part
 
@@ -580,8 +590,8 @@ class Api:
                 j = ud.job(job_id) or {}
                 part = next((p for p in j.get("parts", []) if p["id"] == part_id), {})
                 v = {}
-                if r.get("price") and not part.get("cost"):
-                    v["cost"] = r["price"]
+                if r.get("price"):
+                    v["price"] = r["price"]
                 if title and (not part.get("name") or norm_part(part.get("name")) == norm_part(num)):
                     v["name"] = title
                 if r.get("url") and r.get("title") and not part.get("link"):
@@ -641,6 +651,20 @@ class Api:
         path = picked[0] if isinstance(picked, (list, tuple)) else picked
         from . import parts_io
         parts_io.export_csv(path, self._core.userdata, self._core.garage.cars)
+        return path
+
+    @result
+    def export_jobs(self, ids=None):
+        kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+        picked = self._window.create_file_dialog(kind, save_filename="Toyota Garage jobs.csv",
+                                                 file_types=("CSV (*.csv)",))
+        if not picked:
+            return None
+        path = picked[0] if isinstance(picked, (list, tuple)) else picked
+        from . import parts_io
+        ud = self._core.userdata
+        jobs = [self._job_out(j) for j in ud.jobs() if not ids or j["id"] in ids]
+        parts_io.export_jobs_csv(path, jobs)
         return path
 
     @result

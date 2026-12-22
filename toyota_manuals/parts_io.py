@@ -116,3 +116,20 @@ def export_csv(path, userdata, garage_cars):
                         p.get("qty", 0), p.get("min", 0), p.get("cost", ""), p.get("price", ""), p.get("vendor", ""),
                         p.get("link", ""), p.get("notes", "")])
     return os.path.getsize(path)
+
+
+def export_jobs_csv(path, jobs):
+    """Jobs as a spreadsheet: one row a job, its parts on one line (the start of a maintenance history)"""
+    status = {"planned": "Planned", "waiting": "Waiting on parts", "in_progress": "In progress", "done": "Done"}
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Job", "Category", "Car", "Status", "Mileage", "Planned for", "Done on", "Steps done",
+                    "Parts", "Parts cost", "Notes"])
+        for j in jobs:
+            parts = "; ".join("%s%s x%s" % (p.get("name") or "", " (%s)" % p["num"] if p.get("num") else "", p.get("qty") or 1)
+                              for p in j.get("parts", []))
+            w.writerow([j.get("name", ""), j.get("category", ""), j.get("car_name") or "", status.get(j.get("shown_status"), j.get("status", "")),
+                        j.get("mileage", ""), j.get("planned_for", ""), j.get("completed", ""),
+                        "%s/%s" % (j.get("tasks_done", 0), j.get("tasks_total", 0)) if j.get("tasks_total") else "",
+                        parts, j.get("total_cost", ""), j.get("notes", "")])
+    return os.path.getsize(path)
