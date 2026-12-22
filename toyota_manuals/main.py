@@ -278,14 +278,15 @@ class Api:
         picked = self._window.create_file_dialog(kind)
         if not picked:
             return None
-        path = picked[0]
+        path = library.manuals_root(picked[0])
         members = library.combined_members(path)
         if members:
             names = [library.Car(p, root=path).name for p in members]
             return {"path": path, "name": "%d cars in one site: %s" % (len(names), ", ".join(names)), "combined": True}
         if not library.is_car_folder(path):
             sub = os.path.join(path, library.SITE)
-            raise login.LoginError("That folder doesn't look like a downloaded car (it has no %s folder)." % library.SITE
+            raise login.LoginError(("No manuals found in %s. Pick the folder that has %s in it (and, for several "
+                                    "cars in one site, a %s folder)." % (path, library.SITE, library.RECORDS))
                                    if not os.path.isdir(sub) else "That folder can't be read.")
         return {"path": path, "name": library.Car(path).name}
 

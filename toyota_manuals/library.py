@@ -35,6 +35,19 @@ def combined_members(path):
             if os.path.isfile(os.path.join(rec, n, "MANIFEST")) or os.path.isfile(os.path.join(rec, n, "tis-clone.resume"))]
 
 
+def manuals_root(path):
+    """The folder to import when someone picks a folder inside it: techinfo.toyota.com, Download records, or one
+    car's record in Download records all mean the site around them"""
+    path = os.path.normpath(path)
+    parent = os.path.dirname(path)
+    for cand in (path, parent, os.path.dirname(parent)):
+        if combined_members(cand):
+            return cand
+    if os.path.basename(path).lower() == SITE.lower():
+        return parent
+    return path
+
+
 def is_car_folder(path):
     return os.path.isdir(os.path.join(path, SITE)) or os.path.isfile(os.path.join(path, "tis-clone.resume"))
 

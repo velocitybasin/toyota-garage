@@ -316,12 +316,15 @@
 <!-- Import -->
 <div class="modal" id="m-import" hidden>
   <div class="dialog wide">
-    <h2>Import cars you already downloaded</h2>
+    <h2>Add manuals you already have</h2>
+    <p class="muted small">Click <b>Choose folder…</b> and pick the folder your manuals are in: one car's folder, or a folder
+      with <span class="mono">techinfo.toyota.com</span> and <span class="mono">Download records</span> in it (several cars in one site).
+      Nothing is copied unless you ask.</p>
     <div id="import-list"></div>
-    <p class="muted small" id="import-none" hidden>No downloads from Ubuntu or Z:\Toyota Manuals were found.</p>
+    <p class="muted small" id="import-none" hidden></p>
     <div class="actions spread">
-      <button class="btn" id="btn-add-folder">Add a folder…</button>
-      <button class="btn primary" data-close>Done</button>
+      <button class="btn ghost" data-close>Close</button>
+      <button class="btn primary" id="btn-add-folder">Choose folder…</button>
     </div>
   </div>
 </div>
@@ -361,7 +364,7 @@
     <div class="choice-row three">
       <button class="choice" id="gm-tis"><b>Download from TIS</b><span>Needs your TIS login (it signs out any other TIS session).</span></button>
       <button class="choice" id="gm-folder"><b>Link a folder</b><span>Manuals you already downloaded, in a car folder or a combined site.</span></button>
-      <button class="choice" id="gm-import"><b>Pick from what's found</b><span>Downloads found in Ubuntu or on Z:.</span></button>
+      <button class="choice" id="gm-import"><b>Pick from what's found</b><span>Manuals the app already found on this PC.</span></button>
     </div>
     <div class="actions"><button class="btn ghost" data-close>Cancel</button></div>
   </div>

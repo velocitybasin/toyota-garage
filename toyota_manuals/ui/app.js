@@ -588,7 +588,7 @@ async function openImport(gid) {
   openModal("m-import");
   const list = await checkImports();
   $("import-none").hidden = list.length > 0;
-  $("import-list").replaceChildren(...list.map((it) => {
+  $("import-list").replaceChildren(...(list.length ? [el("h4", { text: "Found on this PC" })] : []), ...list.map((it) => {
     const note = it.combined
       ? "These cars share one website. Each one shows up as its own car, read where it is (nothing is copied)."
       : it.wsl
