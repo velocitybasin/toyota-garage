@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Manual</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body class="viewer">
+<div id="toolbar">
+  <div class="group">
+    <button class="tb" id="v-back" title="Back (Alt+Left)">&#9664;</button>
+    <button class="tb" id="v-fwd" title="Forward (Alt+Right)">&#9654;</button>
+    <button class="tb" id="v-home" title="This car's manuals">&#8962;</button>
+  </div>
+  <div class="crumbs"><div id="v-manual" class="crumb-manual"></div><div id="v-title" class="crumb-title"></div></div>
+  <div class="vsearch">
+    <input id="v-q" type="search" placeholder="Search this car" autocomplete="off">
+    <div id="v-results" class="vresults" hidden></div>
+  </div>
+  <div class="group">
+    <button class="tb" id="v-fav" title="Favorite">&#9734;</button>
+    <button class="tb" id="v-pin" title="Pin to a job">&#128204;</button>
+    <button class="tb" id="v-notes" title="Notes and photos">&#128221;<span id="v-note-dot" class="dot" hidden></span></button>
+    <button class="tb" id="v-print" title="Print or save this page as a PDF (Ctrl+P)">&#128424;</button>
+  </div>
+  <div class="group">
+    <button class="tb" id="v-smaller" title="Smaller text">A&#8722;</button>
+    <button class="tb" id="v-bigger" title="Bigger text">A+</button>
+    <button class="tb" id="v-shop" title="Shop mode: dark pages, big text and buttons">&#127769;</button>
+  </div>
+</div>
+<div id="stage">
+  <iframe id="frame" name="tm_main"></iframe>
+  <aside id="notes" hidden>
+    <div class="notes-head"><b>Notes for this page</b><button class="tb small" id="v-notes-close" title="Close">&#10005;</button></div>
+    <textarea id="v-note" placeholder="Your notes: what you found, part numbers, torque you used…"></textarea>
+    <div class="muted small" id="v-note-saved"></div>
+    <div class="photos" id="v-photos"></div>
+    <button class="btn" id="v-add-photo">Add a photo…</button>
+  </aside>
+</div>
+<div id="menu" class="menu" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="common.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

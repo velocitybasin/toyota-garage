@@ -1,0 +1,18 @@
+# builds
+/build/
+/dist/
+/dist-new/
+/.venv/
+__pycache__/
+*.pyc
+*.spec.bak
+/release/
+# never commit personal data or logins
+data/
+cookies.txt
+settings.json
+userdata.json
+garage.json
+search.db
+*.log
+.env

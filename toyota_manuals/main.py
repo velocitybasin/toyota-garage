@@ -1,0 +1,966 @@
+"""Toyota Garage: the window, the tray icon and the calls the page makes (window.pywebview.api.*)"""
+
+import functools
+import json
+import os
+import re
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+
+import webview
+
+from . import core as core_mod, library, login
+from . import settings as settings_mod
+from .userdata import norm_part
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UI = os.path.join(HERE, "ui", "index.html")
+
+
+def result(fn):
+    """Every API call answers {"ok": true, "result": ...} or {"ok": false, "error": "what to tell the user"}"""
+    @functools.wraps(fn)
+    def wrapper(self, *a):
+        try:
+            return {"ok": True, "result": fn(self, *a)}
+        except login.LoginError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            traceback.print_exc()
+            return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
+    return wrapper
+
+
+class Api:
+    def __init__(self, core):
+        self._core = core
+        self._window = None
+        self._viewers = {}
+
+    # ---- state ----
+    @result
+    def status(self):
+        return self._core.status()
+
+    def _garage(self):
+        """Bring the garage up to date with the library, then [(garage car, library car or None)]"""
+        core = self._core
+        lib = core.library.cars()
+        core.garage.sync(lib, details=lambda p: dict(core.userdata.car_details(p),
+                                                       photo=core.userdata.car_details(p).get("photo")))
+        by_path = {os.path.normcase(c.path): c for c in lib}
+        return [(g, by_path.get(os.path.normcase(g["manuals"])) if g.get("manuals") else None) for g in core.garage.cars]
+
+    def _gcar(self, car_id):
+        """The garage car for a garage id or a manuals path"""
+        self._garage()
+        g = self._core.garage.get(car_id)
+        if g is None:
+            raise login.LoginError("That car isn't in the garage any more.")
+        return g
+
+    def _car_out(self, g, lc):
+        ud = self._core.userdata
+        owners = g.get("owners") or []
+        out = {"gid": g["id"], "name": g.get("name") or (lc.name if lc else "Car"), "make": g.get("make", ""),
+               "model": g.get("model", ""), "year": g.get("year", ""), "icon": g.get("icon", ""), "hue": g.get("hue", ""),
+               "photo": ud.photo_data(g.get("photo")), "vin": g.get("vin", ""), "mileage": g.get("mileage", ""),
+               "owner": owners[-1].get("name") if owners else "", "owners": len(owners), "added_car": g.get("added", ""),
+               "has_manuals": lc is not None, "manuals_path": g.get("manuals", "")}
+        jobs = [j for j in ud.data["jobs"] if j.get("car") in (g["id"], g.get("manuals")) and j.get("car")]
+        out["jobs_open"] = sum(1 for j in jobs if ud.job_view(j)["status"] != "done")
+        out["jobs_total"] = len(jobs)
+        last = next((r for r in ud.data["recent"] if g.get("manuals") and os.path.normcase(r["car"]) == os.path.normcase(g["manuals"])), None)
+        out["last_opened"] = last["time"] if last else None
+        if lc is not None:
+            try:
+                info = lc.info()
+                info.pop("name", None)
+                info["manual_titles"] = lc.manuals()
+                out.update(info)
+            except Exception as e:
+                out.update(status="error", error=str(e), kinds=[])
+            out["id"] = lc.path
+        else:
+            out.update(id=g["id"], status="nomanuals", kinds=[], manual_titles=[])
+            if g.get("manuals"):
+                out["manuals_missing"] = g["manuals"]
+        if not out.get("year"):
+            y = re.search(r"\b(19|20)\d\d\b", out["name"])
+            out["year"] = y.group(0) if y else ""
+        return out
+
+    @result
+    def cars(self):
+        out = []
+        for g, lc in self._garage():
+            try:
+                out.append(self._car_out(g, lc))
+            except Exception as e:
+                out.append({"id": g["id"], "gid": g["id"], "name": g.get("name", "Car"), "status": "error", "error": str(e), "kinds": []})
+        return out
+
+    @result
+    def garage_add(self, values):
+        g = self._core.garage.add(values or {})
+        return g["id"]
+
+    @result
+    def detach_manuals(self, car_id):
+        g = self._gcar(car_id)
+        if g.get("manuals"):
+            self._core.remove_car(g["manuals"], False)
+        self._core.garage.detach(g["id"])
+        return True
+
+    @result
+    def attach_manuals(self, gid, path):
+        """After Get manuals: link the car just downloaded or imported to this garage car"""
+        self._garage()
+        self._core.library.unhide(path)
+        self._core.garage.attach(gid, path)
+        return True
+
+    @result
+    def settings(self):
+        s = self._core.settings
+        from . import pdfs, VERSION
+        return {"library_dir": s["library_dir"], "wait": s["wait"], "close_to_tray": s["close_to_tray"],
+                "username": s["username"], "remember_password": s["remember_password"], "theme": s["theme"],
+                "session_hours": s["session_hours"], "linked_folders": s["linked_folders"], "version": VERSION,
+                "wkhtmltopdf": pdfs.find_wkhtmltopdf(), "parts_lookup_url": s["parts_lookup_url"],
+                "garage_view": s["garage_view"]}
+
+    @result
+    def save_settings(self, values):
+        s = self._core.settings
+        keep = {}
+        if "wait" in values:
+            keep["wait"] = max(0.5, float(values["wait"]))
+        if values.get("session_hours"):
+            keep["session_hours"] = min(24.0, max(1.0, float(values["session_hours"])))
+        if values.get("theme") in ("system", "light", "dark"):
+            keep["theme"] = values["theme"]
+        if "close_to_tray" in values:
+            keep["close_to_tray"] = bool(values["close_to_tray"])
+        if values.get("library_dir"):
+            os.makedirs(values["library_dir"], exist_ok=True)
+            keep["library_dir"] = values["library_dir"]
+        if values.get("parts_lookup_url") and re.match(r"^https?://", values["parts_lookup_url"]):
+            keep["parts_lookup_url"] = values["parts_lookup_url"].strip()
+        if values.get("garage_view") in ("grid", "list"):
+            keep["garage_view"] = values["garage_view"]
+        if values.get("forget_password"):
+            from . import settings as settings_mod
+            settings_mod.set_password(s["username"], "")
+        s.update(keep)
+        return True
+
+    @result
+    def choose_folder(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
+        picked = self._window.create_file_dialog(kind)
+        return picked[0] if picked else None
+
+    # ---- login ----
+    @result
+    def login_defaults(self):
+        return self._core.login_defaults()
+
+    @result
+    def login_start(self, username, password, remember):
+        return self._core.login_start(username, password, remember)
+
+    @result
+    def login_choose(self, index):
+        return self._core.login_choose(index)
+
+    @result
+    def login_finish(self, code):
+        return self._core.login_finish(code)
+
+    @result
+    def login_cancel(self):
+        return self._core.login_cancel()
+
+    # ---- adding a car ----
+    @result
+    def models(self, make):
+        return self._core.models(make)
+
+    @result
+    def years(self, make, model):
+        return self._core.years(make, model)
+
+    @result
+    def find_manuals(self, make, model, year):
+        return self._core.find_manuals(make, model, year)
+
+    @result
+    def add_car(self, name, make, model, year, sections, docs, extras, gid=None):
+        path = self._core.add_car(name, make, model, year, sections, docs, extras)
+        self._garage()
+        if gid:
+            self._core.garage.attach(gid, path)
+        else:
+            g = self._core.garage.by_manuals(path)
+            if g is not None:
+                self._core.garage.update(g["id"], {"make": make, "model": model, "year": year})
+        return path
+
+    # ---- queue ----
+    @result
+    def resume_car(self, car_id):
+        self._core.paused = False
+        self._core.enqueue(car_id)
+        return True
+
+    @result
+    def refresh_car(self, car_id):
+        self._core.paused = False
+        self._core.enqueue(car_id, refresh=True)
+        return True
+
+    @result
+    def remove_from_queue(self, car_id):
+        self._core.dequeue(car_id)
+        return True
+
+    @result
+    def move_up(self, car_id):
+        self._core.move_up(car_id)
+        return True
+
+    @result
+    def pause(self):
+        self._core.pause()
+        return True
+
+    @result
+    def resume(self):
+        self._core.resume()
+        return True
+
+    # ---- importing ----
+    @result
+    def find_imports(self):
+        return self._core.library.find_imports()
+
+    @result
+    def import_car(self, path, copy, gid=None):
+        dst = self._core.import_car(path, copy)
+        if gid and not library.is_combined_site(path):
+            self._garage()
+            self._core.garage.attach(gid, dst)
+        return dst
+
+    @result
+    def add_folder(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
+        picked = self._window.create_file_dialog(kind)
+        if not picked:
+            return None
+        path = picked[0]
+        members = library.combined_members(path)
+        if members:
+            names = [library.Car(p, root=path).name for p in members]
+            return {"path": path, "name": "%d cars in one site: %s" % (len(names), ", ".join(names)), "combined": True}
+        if not library.is_car_folder(path):
+            sub = os.path.join(path, library.SITE)
+            raise login.LoginError("That folder doesn't look like a downloaded car (it has no %s folder)." % library.SITE
+                                   if not os.path.isdir(sub) else "That folder can't be read.")
+        return {"path": path, "name": library.Car(path).name}
+
+    @result
+    def remove_car(self, car_id, delete_files=False):
+        g = self._gcar(car_id)
+        if g.get("manuals") and self._core.library.get(g["manuals"]) is not None:
+            self._core.remove_car(g["manuals"], bool(delete_files))
+        self._core.garage.remove(g["id"])
+        return True
+
+    @result
+    def car_details(self, car_id):
+        g = dict(self._gcar(car_id))
+        g["photo_url"] = self._core.userdata.photo_data(g.get("photo"))
+        return g
+
+    @result
+    def save_car_details(self, car_id, values):
+        g = self._gcar(car_id)
+        values = dict(values or {})
+        values.pop("photo", None)
+        return self._core.garage.update(g["id"], values)
+
+    @result
+    def choose_car_photo(self, car_id):
+        g = self._gcar(car_id)
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = self._window.create_file_dialog(kind, file_types=("Pictures (*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif)",))
+        if not picked:
+            return None
+        name = self._core.userdata.store_photo(picked[0] if isinstance(picked, (list, tuple)) else picked)
+        self._core.userdata.drop_photo(g.get("photo"))
+        self._core.garage.update(g["id"], {"photo": name})
+        return self._core.userdata.photo_data(name)
+
+    @result
+    def remove_car_photo(self, car_id):
+        g = self._gcar(car_id)
+        self._core.userdata.drop_photo(g.get("photo"))
+        self._core.garage.update(g["id"], {"photo": ""})
+        return True
+
+    @result
+    def unlink_car(self, car_id):
+        self._core.library.unlink(car_id)
+        return True
+
+    @result
+    def rename_car(self, car_id, name):
+        g = self._gcar(car_id)
+        self._core.garage.update(g["id"], {"name": name.strip()})
+        return True
+
+    # ---- viewing ----
+    @result
+    def open_car(self, car_id):
+        return self.open_page.__wrapped__(self, car_id, "")
+
+    def _viewer_url(self, car, page):
+        import urllib.parse
+        port = self._core.serve(car.site)
+        home = self._core.car_home(car)
+        q = urllib.parse.urlencode({"car": car.path, "name": car.name, "page": page or home, "home": home})
+        return "http://127.0.0.1:%d/__app/viewer.html?%s" % (port, q)
+
+    @result
+    def open_page(self, car_id, page):
+        """The manual viewer for a car, at page (a /t3Portal/... path) or at its front page"""
+        car = self._core.library.get(car_id)
+        if car is None:
+            raise login.LoginError("That car isn't in My cars any more.")
+        if not car.has_manuals():
+            raise login.LoginError("There are no downloaded manuals in %s any more. It may have been moved or "
+                                   "deleted; remove it from My cars, or add its new place with Import." % car.site)
+        if not os.path.isfile(os.path.join(car.site, "index.html")) and not car.combined:
+            self._core.build_website(car.path)
+        url = self._viewer_url(car, page)
+        key = os.path.normcase(car.path)
+        w = self._viewers.get(key)
+        if w is not None:
+            try:
+                if page:
+                    w.evaluate_js("goTo(%s)" % json.dumps(page))
+                w.show()
+                w.restore()
+                return url
+            except Exception:
+                self._viewers.pop(key, None)
+        w = webview.create_window(car.name, url, js_api=self, width=1320, height=900, min_size=(700, 500), text_select=True)
+        w.events.closed += lambda: self._viewers.pop(key, None)
+        self._viewers[key] = w
+        return url
+
+    # ---- viewer toolbar ----
+    def _car_name(self, car_id):
+        car = self._core.library.get(car_id)
+        if car is not None and car.combined:
+            return self._core.userdata.car_details(car_id).get("nickname") or car.name
+        return car.name if car else ""
+
+    @result
+    def viewer_info(self, car_id, page):
+        ud = self._core.userdata
+        return {"favorite": ud.is_favorite(car_id, page), "note": ud.note(car_id, page), "car_name": self._car_name(car_id)}
+
+    @result
+    def visit(self, car_id, page, title, manual):
+        if (page or "").startswith("/__carhome/") or (page or "") in ("/", "/index.html"):
+            return True              # the car's front page isn't worth a place in Recent
+        self._core.userdata.visit(car_id, self._car_name(car_id), page, title, manual)
+        return True
+
+    @result
+    def toggle_favorite(self, car_id, page, title, manual):
+        return self._core.userdata.toggle_favorite(car_id, self._car_name(car_id), page, title, manual)
+
+    @result
+    def set_note(self, car_id, page, title, text):
+        return self._core.userdata.set_note(car_id, self._car_name(car_id), page, title, text)
+
+    @result
+    def add_photo(self, car_id, page, title):
+        w = self._viewers.get(os.path.normcase(car_id)) or self._window
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = w.create_file_dialog(kind, allow_multiple=True,
+                                      file_types=("Photos (*.jpg;*.jpeg;*.png;*.heic;*.webp;*.gif)", "All files (*.*)"))
+        if not picked:
+            return None
+        n = None
+        for f in picked:
+            n = self._core.userdata.add_photo(car_id, self._car_name(car_id), page, title, f)
+        return n
+
+    @result
+    def remove_photo(self, car_id, page, name):
+        return self._core.userdata.remove_photo(car_id, page, name)
+
+    # ---- saved pages and jobs ----
+    @result
+    def saved(self):
+        ud = self._core.userdata
+        notes = [dict(n, car_name=n.get("car_name", "")) for n in ud.all_notes()]
+        return {"favorites": ud.data["favorites"], "recent": ud.data["recent"], "notes": notes}
+
+    @result
+    def remove_saved(self, kind, car_id, page):
+        if kind in ("favorites", "recent"):
+            self._core.userdata.remove(kind, car_id, page)
+        return True
+
+    def _job_out(self, j):
+        ud = self._core.userdata
+        v = ud.job_view(j)
+        g = self._core.garage.get(v.get("car")) if v.get("car") else None
+        if g is not None:
+            v["car_name"] = g.get("name") or v.get("car_name")
+            v["gid"] = g["id"]
+        parts = v.get("parts", [])
+        counts = {}
+        for p in parts:
+            counts[p.get("status")] = counts.get(p.get("status"), 0) + 1
+        v["part_counts"] = counts
+        st = v["status"]
+        if st in ("planned", "in_progress") and counts.get("ordered"):
+            st = "waiting"
+        v["shown_status"] = st
+        cl = v.get("checklist", [])
+        v["tasks_done"] = sum(1 for t in cl if t.get("done"))
+        v["tasks_total"] = len(cl)
+        held = ud.held()
+        for p in parts:
+            inv = ud.inv_item(p.get("inv")) if p.get("inv") else None
+            p["on_hand"] = int(inv.get("qty") or 0) if inv else None
+            p["free"] = (int(inv.get("qty") or 0) - held.get(inv["id"], 0)) if inv else None
+        try:
+            v["total_cost"] = "%.2f" % sum(float(str(p.get("cost") or 0).replace("$", "").replace(",", "")) * int(p.get("qty") or 1) for p in parts)
+        except ValueError:
+            v["total_cost"] = ""
+        return v
+
+    @result
+    def jobs(self):
+        self._garage()
+        return [self._job_out(j) for j in self._core.userdata.jobs()]
+
+    @result
+    def job(self, job_id):
+        self._garage()
+        ud = self._core.userdata
+        j = ud.job(job_id)
+        if not j:
+            return None
+        out = self._job_out(j)
+        out["photo_urls"] = [{"name": p, "url": ud.job_photo_data(p)} for p in out.get("photos", [])]
+        return out
+
+    @result
+    def open_job_photo(self, name):
+        path = os.path.join(self._core.userdata.photos, os.path.basename(name))
+        if os.path.isfile(path):
+            os.startfile(path)
+        return True
+
+    @result
+    def new_job(self, name, car_id=None, values=None):
+        gid, cname = None, None
+        if car_id:
+            g = self._gcar(car_id)
+            gid, cname = g["id"], g.get("name")
+        return self._core.userdata.new_job(name, gid or car_id, cname, **(values or {}))
+
+    @result
+    def update_job(self, job_id, values):
+        values = dict(values or {})
+        if values.get("car"):
+            g = self._gcar(values["car"])
+            values["car"], values["car_name"] = g["id"], g.get("name")
+        return self._core.userdata.update_job(job_id, **values)
+
+    @result
+    def delete_job(self, job_id):
+        self._core.userdata.delete_job(job_id)
+        return True
+
+    @result
+    def add_job_part(self, job_id, values):
+        part = self._core.userdata.add_job_part(job_id, values or {})
+        if part is not None and part.get("num") and (not part.get("cost") or not part.get("name")):
+            self._price_later(part["num"], job_id=job_id, part_id=part["id"])
+        return part
+
+    @result
+    def set_job_part(self, job_id, part_id, values):
+        return self._core.userdata.set_job_part(job_id, part_id, values or {})
+
+    @result
+    def remove_job_part(self, job_id, part_id):
+        self._core.userdata.remove_job_part(job_id, part_id)
+        return True
+
+    @result
+    def add_job_photo(self, job_id):
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = self._window.create_file_dialog(kind, allow_multiple=True,
+                                                 file_types=("Pictures (*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif)",))
+        for p in picked or []:
+            self._core.userdata.add_job_photo(job_id, p)
+        return len(picked or [])
+
+    @result
+    def remove_job_photo(self, job_id, name):
+        self._core.userdata.remove_job_photo(job_id, name)
+        return True
+
+    # ---- parts inventory ----
+    @result
+    def inventory(self):
+        ud = self._core.userdata
+        held = ud.held()
+        out = []
+        for p in ud.inventory():
+            q = dict(p)
+            q["held"] = held.get(p["id"], 0)
+            q["free"] = int(p.get("qty") or 0) - q["held"]
+            q["low"] = bool(p.get("min")) and q["free"] <= int(p.get("min") or 0)
+            q["jobs"] = [j["name"] for j in ud.data["jobs"] if ud.job_view(j)["status"] != "done"
+                         and any(jp.get("inv") == p["id"] and jp.get("status") == "stock" for jp in j.get("parts", []))]
+            out.append(q)
+        return out
+
+    @result
+    def save_part(self, values, inv_id=None):
+        item = self._core.userdata.save_inv(values or {}, inv_id)
+        if item.get("num") and (not item.get("price") or not item.get("name") or item.get("name") == item.get("num")) \
+                and (values or {}).get("fetch_price", True):
+            self._price_later(item["num"], inv_id=item["id"])
+        return item
+
+    @result
+    def delete_part(self, inv_id):
+        self._core.userdata.delete_inv(inv_id)
+        return True
+
+    @result
+    def to_order(self):
+        self._garage()
+        return self._core.userdata.to_order()
+
+    def _price_later(self, num, inv_id=None, job_id=None, part_id=None):
+        def run():
+            r = self.part_price.__wrapped__(self, num)
+            ud = self._core.userdata
+            title = r.get("title") or ""
+            if inv_id:
+                item = ud.inv_item(inv_id) or {}
+                v = {}
+                if r.get("price"):
+                    v.update(price=r["price"], price_checked=time.strftime("%Y-%m-%d"))
+                if r.get("url") and r.get("title") and not item.get("link"):
+                    v["link"] = r["url"]
+                if title and (not item.get("name") or norm_part(item.get("name")) == norm_part(num)):
+                    v["name"] = title
+                if v:
+                    ud.save_inv(v, inv_id)
+            if job_id and part_id:
+                j = ud.job(job_id) or {}
+                part = next((p for p in j.get("parts", []) if p["id"] == part_id), {})
+                v = {}
+                if r.get("price") and not part.get("cost"):
+                    v["cost"] = r["price"]
+                if title and (not part.get("name") or norm_part(part.get("name")) == norm_part(num)):
+                    v["name"] = title
+                if r.get("url") and r.get("title") and not part.get("link"):
+                    v["link"] = r["url"]
+                if v:
+                    ud.set_job_part(job_id, part_id, v)
+        threading.Thread(target=run, daemon=True, name="price").start()
+
+    @result
+    def part_price(self, num):
+        from . import prices
+        return prices.fetch(num, self._core.settings["parts_lookup_url"])
+
+    @result
+    def refresh_price(self, inv_id):
+        ud = self._core.userdata
+        item = ud.inv_item(inv_id)
+        if not item or not item.get("num"):
+            raise login.LoginError("This part has no part number to look up.")
+        r = self.part_price.__wrapped__(self, item["num"])
+        if r.get("price"):
+            ud.save_inv({"price": r["price"], "price_checked": time.strftime("%Y-%m-%d"),
+                         **({"link": r["url"]} if r.get("url") and not item.get("link") else {})}, inv_id)
+        return r
+
+    @result
+    def lookup_part(self, num):
+        from . import prices
+        webbrowser.open(prices.lookup_url(self._core.settings["parts_lookup_url"], num))
+        return True
+
+    @result
+    def open_url(self, url):
+        if not re.match(r"^https?://", url or ""):
+            raise login.LoginError("Only web links can be opened.")
+        webbrowser.open(url)
+        return True
+
+    @result
+    def import_parts(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = self._window.create_file_dialog(kind, file_types=("Spreadsheets (*.csv;*.xlsx)",))
+        if not picked:
+            return None
+        from . import parts_io
+        self._garage()
+        return parts_io.import_file(picked[0] if isinstance(picked, (list, tuple)) else picked, self._core.userdata,
+                                    self._core.garage.cars)
+
+    @result
+    def export_parts(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+        picked = self._window.create_file_dialog(kind, save_filename="Toyota Garage parts.csv",
+                                                 file_types=("CSV (*.csv)",))
+        if not picked:
+            return None
+        path = picked[0] if isinstance(picked, (list, tuple)) else picked
+        from . import parts_io
+        parts_io.export_csv(path, self._core.userdata, self._core.garage.cars)
+        return path
+
+    @result
+    def pin(self, job_id, car_id, page, title, manual):
+        return self._core.userdata.pin(job_id, car_id, self._car_name(car_id), page, title, manual)
+
+    @result
+    def unpin(self, job_id, car_id, page):
+        return self._core.userdata.unpin(job_id, car_id, page)
+
+    @result
+    def move_pin(self, job_id, index, delta):
+        return self._core.userdata.move_pin(job_id, int(index), int(delta))
+
+    # ---- search ----
+    @result
+    def search(self, q, car_id, kind, offset, system=None):
+        r = self._core.search.query(q, car_id or None, kind or None, offset=int(offset or 0), system=system or None)
+        r["indexing"] = bool(self._core.search.progress)
+        if not int(offset or 0):
+            # your own parts and jobs that match too
+            from .userdata import norm_part
+            words = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", q.replace('"', " ")) if not w.startswith("-")]
+            pn = norm_part(q)
+            ud = self._core.userdata
+
+            def hit(*fields):
+                text = " ".join(str(f or "") for f in fields).lower()
+                return words and all(w in text for w in words)
+            r["parts"] = [p for p in ud.inventory() if hit(p.get("name"), p.get("num"), p.get("desc"), p.get("category"))
+                          or (len(pn) >= 5 and pn in norm_part(p.get("num")))][:20]
+            r["jobs"] = [{"id": j["id"], "name": j["name"], "car_name": j.get("car_name")} for j in ud.jobs()
+                         if hit(j.get("name"), j.get("notes"), " ".join(t.get("text", "") for t in j.get("checklist", [])),
+                                " ".join((p.get("name") or "") + " " + (p.get("num") or "") for p in j.get("parts", [])))][:20]
+        return r
+
+    # ---- downloads ----
+    @result
+    def hold(self, car_id):
+        self._core.hold(car_id)
+        return True
+
+    @result
+    def fix_car(self, car_id):
+        self._core.fix_car(car_id)
+        return True
+
+    @result
+    def make_pdfs(self, car_id):
+        return self._core.make_pdfs(car_id)
+
+    @result
+    def open_in_browser(self, car_id):
+        car = self._core.library.get(car_id)
+        port = self._core.serve(car.site)
+        webbrowser.open("http://127.0.0.1:%d%s" % (port, self._core.car_home(car)))
+        return True
+
+    @result
+    def open_folder(self, path):
+        if os.name == "nt":
+            os.startfile(path)
+        else:
+            webbrowser.open("file://" + path)
+        return True
+
+    @result
+    def rebuild_site(self, car_id):
+        self._core.build_website(car_id)
+        return True
+
+    @result
+    def quit(self):
+        threading.Thread(target=App.instance.quit, daemon=True).start()
+        return True
+
+    @result
+    def close_choice(self, choice):
+        App.instance.close_choice(choice)
+        return True
+
+    # ---- updates from GitHub ----
+    @result
+    def update_info(self):
+        from . import updater, VERSION
+        return {"version": VERSION, "has_token": bool(updater.get_token()), "repo": updater.REPO,
+                "installable": bool(updater.running_exe())}
+
+    @result
+    def set_github_token(self, token):
+        from . import updater
+        token = (token or "").strip()
+        if token:
+            updater.check(token)          # raises with a clear message if it can't read the repository
+        updater.set_token(token)
+        return True
+
+    @result
+    def check_update(self):
+        from . import updater
+        try:
+            return updater.check()
+        except updater.UpdateError as e:
+            raise login.LoginError(str(e))
+
+    @result
+    def install_update(self):
+        from . import updater
+        try:
+            info = updater.check()
+            if not info["newer"]:
+                return {"installed": False, "info": info}
+            folder = os.path.join(settings_mod.app_dir(), "backups")
+            os.makedirs(folder, exist_ok=True)
+            self._core.userdata.save()
+            self._core.garage.save()
+            settings_mod.make_backup(os.path.join(folder, "before %s.zip" % info["latest"]))
+            new = updater.download(info)
+            updater.install_on_exit(new)
+        except updater.UpdateError as e:
+            raise login.LoginError(str(e))
+        threading.Timer(1.0, App.instance.quit).start()
+        return {"installed": True, "info": info}
+
+    # ---- your data: where it is, backup and restore ----
+    @result
+    def data_info(self):
+        return {"folder": settings_mod.app_dir(), "portable": bool(settings_mod.portable_dir())}
+
+    @result
+    def open_data_folder(self):
+        os.startfile(settings_mod.app_dir())
+        return True
+
+    @result
+    def backup_data(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+        picked = self._window.create_file_dialog(kind, save_filename="Toyota Garage backup %s.zip" % time.strftime("%Y-%m-%d"),
+                                                 file_types=("Zip (*.zip)",))
+        if not picked:
+            return None
+        path = picked[0] if isinstance(picked, (list, tuple)) else picked
+        if not path.lower().endswith(".zip"):
+            path += ".zip"
+        self._core.userdata.save()
+        self._core.garage.save()
+        settings_mod.make_backup(path)
+        return path
+
+    @result
+    def restore_data(self):
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = self._window.create_file_dialog(kind, file_types=("Toyota Garage backup (*.zip)",))
+        if not picked:
+            return None
+        path = picked[0] if isinstance(picked, (list, tuple)) else picked
+        try:
+            settings_mod.stage_restore(path)
+        except ValueError as e:
+            raise login.LoginError(str(e))
+        return path
+
+
+class App:
+    instance = None
+
+    def __init__(self):
+        App.instance = self
+        self.core = core_mod.Core()
+        self.api = Api(self.core)
+        self.quitting = False
+        self.tray = None
+
+    def run(self):
+        self.window = webview.create_window("Toyota Garage", UI, js_api=self.api, width=1220, height=820,
+                                            min_size=(900, 600), text_select=True)
+        self.api._window = self.window
+        self.window.events.closing += self.on_closing
+        self.start_tray()
+        webview.start(debug=bool(os.environ.get("TM_DEBUG")), private_mode=False,
+                      storage_path=os.path.join(core_mod.settings_mod.app_dir(), "webview"))
+        self.quitting = True
+        if self.tray:
+            self.tray.stop()
+
+    def running_work(self):
+        """What would stop if the app quit now, for the close question"""
+        c = self.core
+        out = []
+        if c.current or c.queue():
+            out.append("downloading")
+        if c.imports_running():
+            out.append("copying")
+        if c.pdf_task and not c.pdf_task.get("done"):
+            out.append("making PDFs")
+        return out
+
+    def on_closing(self):
+        if self.quitting:
+            return True
+        if self.core.settings["close_to_tray"] and self.tray:
+            self.window.hide()
+            if self.running_work():
+                core_mod.Notifier.notify("Still working", "Toyota Garage carries on in the background. "
+                                         "Click the tray icon to open it.")
+            return False
+        work = self.running_work()
+        if work:
+            # ask in the page (from another thread: evaluate_js waits for this UI thread)
+            threading.Thread(target=self.ask_close, args=(work,), daemon=True, name="ask close").start()
+            return False
+        self.quitting = True
+        self.close_viewers()
+        return True
+
+    def ask_close(self, work):
+        try:
+            self.window.evaluate_js("askClose(%s)" % json.dumps(work))
+        except Exception:
+            if self.window.create_confirmation_dialog(
+                    "Quit Toyota Garage?", "It's %s.  A download carries on from where it stopped next time."
+                    % " and ".join(work)):
+                self.quit()
+
+    def close_choice(self, choice):
+        if choice == "tray" and self.tray:
+            self.window.hide()
+        elif choice in ("quit", "tray"):
+            threading.Thread(target=self.quit, daemon=True).start()
+
+    def close_viewers(self):
+        for w in list(self.api._viewers.values()):
+            try:
+                w.destroy()
+            except Exception:
+                pass
+
+    def show(self):
+        try:
+            self.window.show()
+            self.window.restore()
+        except Exception:
+            pass
+
+    def quit(self):
+        self.quitting = True
+        self.core.pause()
+        self.close_viewers()
+        try:
+            self.window.destroy()
+        except Exception:
+            pass
+        if self.tray:
+            self.tray.stop()
+
+    def start_tray(self):
+        try:
+            import pystray
+            from PIL import Image, ImageDraw
+        except ImportError:
+            return
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((2, 2, 62, 62), radius=14, fill=(204, 0, 0, 255))
+        d.rectangle((14, 16, 50, 48), fill=(255, 255, 255, 255))
+        d.line((32, 16, 32, 48), fill=(204, 0, 0, 255), width=3)
+        for y in (24, 32, 40):
+            d.line((18, y, 28, y), fill=(204, 0, 0, 255), width=2)
+            d.line((36, y, 46, y), fill=(204, 0, 0, 255), width=2)
+
+        def toggle_pause(icon, item):
+            if self.core.paused:
+                self.core.resume()
+            else:
+                self.core.pause()
+
+        menu = pystray.Menu(
+            pystray.MenuItem("Open Toyota Garage", lambda icon, item: self.show(), default=True),
+            pystray.MenuItem(lambda item: "Resume downloads" if self.core.paused else "Pause downloads", toggle_pause),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Quit", lambda icon, item: self.quit()),
+        )
+        self.tray = pystray.Icon("ToyotaGarage", img, "Toyota Garage", menu)
+        core_mod.Notifier.notify = lambda title, message: self._notify(title, message)
+        core_mod.Notifier.show_window = self.show
+        threading.Thread(target=self.tray.run, daemon=True, name="tray").start()
+
+    def _notify(self, title, message):
+        try:
+            self.tray.notify(message, title)
+        except Exception:
+            pass
+
+
+def already_running():
+    """One copy at a time: two would share one TIS login and log each other out"""
+    if os.name != "nt":
+        return False
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    App._mutex = kernel32.CreateMutexW(None, False, "Local\\ToyotaManualsApp")
+    if kernel32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
+        # Bring the running copy's window forward
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "Toyota Garage")
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+        else:
+            user32.MessageBoxW(None, "Toyota Garage is already running.  Look for its icon in the taskbar's "
+                               "notification area.", "Toyota Garage", 0x40)
+        return True
+    return False
+
+
+def main():
+    if already_running():
+        return
+    App().run()
+
+
+if __name__ == "__main__":
+    main()

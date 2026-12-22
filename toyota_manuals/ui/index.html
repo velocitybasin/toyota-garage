@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toyota Garage</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav id="sidebar">
+  <div class="brand"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5"></rect><path d="M7 8h4.5v8H7zM12.5 8H17v8h-4.5z"></path></svg><span>Toyota Garage</span></div>
+  <button class="nav-item active" data-view="cars"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5.5A2 2 0 0 1 9.4 10h5.2a2 2 0 0 1 1.9 1.5L18 17M4 17v2M20 17v2M7.5 14.5h.01M16.5 14.5h.01"></path></svg><span>Garage</span><span class="count" id="nav-cars"></span></button>
+  <button class="nav-item" data-view="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><span>Search</span></button>
+  <button class="nav-item" data-view="recent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"></path></svg><span>Recent</span></button>
+  <button class="nav-item" data-view="saved"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"></path></svg><span>Bookmarks</span></button>
+  <button class="nav-item" data-view="jobs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18"></path></svg><span>Jobs</span><span class="count" id="nav-jobs"></span></button>
+  <button class="nav-item" data-view="parts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"></path></svg><span>Parts</span><span class="count warn" id="nav-parts"></span></button>
+  <button class="nav-item" data-view="downloads"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg><span>Downloads</span><span class="badge" id="dl-badge" hidden></span></button>
+  <div id="nav-progress" class="nav-progress" hidden><div class="bar thin"><div id="nav-bar"></div></div><div class="small muted" id="nav-progress-text"></div></div>
+  <div class="spacer"></div>
+  <button id="login-chip" class="session"><span class="dot"></span><span id="login-text">Checking TIS login…</span></button>
+  <div class="nav-sep"></div>
+  <button class="nav-item" data-view="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg><span>Settings</span><span class="count warn"></span></button>
+</nav>
+
+<div id="content">
+  <div id="alerts">
+    <div id="login-needed" class="alert danger" hidden>
+      <div><b>TIS logged you out.</b> Downloads are paused until you enter a new 2FA code.</div>
+      <button class="btn primary small" id="btn-login-needed">Log in</button>
+    </div>
+    <div id="renew-alert" class="alert warn" hidden>
+      <div><b>Your TIS login ends soon.</b> <span id="renew-text"></span></div>
+      <button class="btn small" id="btn-renew">Renew now</button>
+    </div>
+    <div id="import-banner" class="alert info" hidden>
+      <div><b id="import-count"></b> <span id="import-text"></span></div>
+      <div><button class="btn small" id="btn-import-open">Import</button> <button class="btn ghost small" id="btn-import-dismiss">Not now</button></div>
+    </div>
+  </div>
+
+  <!-- Garage -->
+  <section class="view" id="view-cars">
+    <div class="view-head">
+      <h1>Garage</h1><span class="pill-count" id="cars-count"></span>
+      <div class="head-actions">
+        <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="cars-filter" type="search" placeholder="Filter by name, year, VIN, owner" aria-label="Filter cars"></label>
+        <select id="cars-sort" aria-label="Sort"><option value="name">Name</option><option value="recent">Recently opened</option><option value="year">Year</option></select>
+        <div class="seg small" role="group" aria-label="View"><button id="cars-grid" title="Grid" aria-label="Grid view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button><button id="cars-list" title="List" aria-label="List view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button></div>
+        <button class="btn" id="btn-import-more">Import</button>
+        <button class="btn primary" id="btn-add">+ Add car</button>
+      </div>
+    </div>
+    <div id="cars" class="cars-grid"></div>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-title">No cars yet</div>
+      <p>Add a car, with or without its manuals, or import manuals you already downloaded.</p>
+      <div><button class="btn" id="btn-empty-import">Import</button> <button class="btn primary" id="btn-empty-add">+ Add car</button></div>
+    </div>
+  </section>
+
+  <!-- Search -->
+  <section class="view" id="view-search" hidden>
+    <div class="view-head"><h1>Search</h1></div>
+    <div class="searchbar">
+      <input id="q" type="search" placeholder='Search manuals, parts and jobs: P0420, "oil filter", 04465-60320, -diesel' autocomplete="off">
+      <select id="q-car"><option value="">All cars</option></select>
+    </div>
+    <div class="chips" id="q-quick">
+      <button class="chip" data-q="torque">Torque specs</button>
+      <button class="chip" data-q="DTC">DTC charts</button>
+      <button class="chip" data-q="P0">P0 codes</button>
+      <button class="chip" data-q="capacity">Fluid capacities</button>
+      <button class="chip" data-q="removal">Removal</button>
+      <button class="chip" data-q="installation">Installation</button>
+      <button class="chip" data-q="connector">Connectors</button>
+    </div>
+    <div class="chips" id="q-kinds"></div>
+    <div class="chips" id="q-systems"></div>
+    <div id="q-hints"></div>
+    <div class="muted small q-help">Plain words work: "removing" finds "remove", and car words find each other ("lean" also finds "fuel trim", "won't start" finds "no crank"). "Quotes" find an exact phrase and turn that off; -word leaves a word out; a trouble code like P0171 is matched exactly.</div>
+    <div id="q-mine"></div>
+    <div id="q-status" class="muted small"></div>
+    <div id="q-results" class="results"></div>
+    <button class="btn" id="q-more" hidden>Show more</button>
+  </section>
+
+  <!-- Recent -->
+  <section class="view" id="view-recent" hidden>
+    <div class="view-head"><h1>Recent</h1><div class="head-actions"><button class="btn ghost" id="recent-clear">Clear</button></div></div>
+    <div id="recent-list"></div>
+  </section>
+
+  <!-- Bookmarks -->
+  <section class="view" id="view-saved" hidden>
+    <div class="view-head"><h1>Bookmarks</h1></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="favorites">Bookmarked pages</button>
+      <button class="tab" data-tab="notes">Pages with notes</button>
+    </div>
+    <div id="saved-list" class="results"></div>
+  </section>
+
+  <!-- Jobs -->
+  <section class="view" id="view-jobs" hidden>
+    <div id="jobs-home">
+      <div class="view-head"><h1>Repair jobs</h1>
+        <div class="head-actions">
+          <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="jobs-filter" type="search" placeholder="Search jobs, cars, notes" aria-label="Search jobs"></label>
+          <select id="jobs-sort" aria-label="Sort"><option value="updated">Recently updated</option><option value="car">Car</option><option value="name">Name</option></select>
+          <button class="btn primary" id="btn-new-job">+ New job</button>
+        </div>
+      </div>
+      <div class="chips" id="jobs-tabs"></div>
+      <div class="select-bar" id="jobs-bar" hidden><span id="jobs-bar-text"></span><button class="btn small" id="jobs-bar-done">Mark done</button><button class="btn small danger-text" id="jobs-bar-delete">Delete</button><button class="btn ghost small" id="jobs-bar-clear">Clear selection</button></div>
+      <div id="jobs-list" class="jobs-grid"></div>
+    </div>
+    <div id="job-page" hidden></div>
+  </section>
+
+  <!-- Parts -->
+  <section class="view" id="view-parts" hidden>
+    <div class="view-head"><h1>Parts</h1><span class="pill-count" id="parts-count"></span>
+      <div class="head-actions">
+        <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="parts-filter" type="search" placeholder="Search name, part #, description" aria-label="Search parts"></label>
+        <button class="btn" id="parts-import">Import spreadsheet</button>
+        <button class="btn" id="parts-export">Export</button>
+        <button class="btn primary" id="parts-add">+ Add part</button>
+      </div>
+    </div>
+    <div class="tabs"><button class="tab active" data-ptab="stock">Inventory</button><button class="tab" data-ptab="order">To order <span id="order-count"></span></button></div>
+    <div id="parts-filters">
+      <div class="chips"><span class="chips-label">Fits</span><span id="parts-fits"></span></div>
+      <div class="chips"><span class="chips-label">Category</span><span id="parts-cats"></span></div>
+    </div>
+    <div class="select-bar" id="parts-bar" hidden><span id="parts-bar-text"></span><button class="btn small danger-text" id="parts-bar-delete">Delete</button><button class="btn ghost small" id="parts-bar-clear">Clear selection</button></div>
+    <div id="parts-table"></div>
+  </section>
+
+  <!-- Downloads -->
+  <section class="view" id="view-downloads" hidden>
+    <div class="view-head"><h1>Downloads</h1>
+      <div class="head-actions"><button class="btn" id="btn-pause-all">Pause all</button></div></div>
+    <div id="current" class="panel job" hidden>
+      <div class="job-head">
+        <div><div class="job-name" id="cur-name"></div><div class="job-step" id="cur-step"></div></div>
+        <button class="btn small" id="btn-hold">Pause this car</button>
+      </div>
+      <div class="bar"><div id="cur-bar"></div></div>
+      <div class="job-meta"><span id="cur-count"></span><span id="cur-eta"></span><span id="cur-bytes"></span></div>
+      <ol class="steps" id="cur-steps"></ol>
+    </div>
+    <div id="idle" class="empty small-empty">Nothing downloading.</div>
+    <div id="paused-note" class="alert warn" hidden><div>Downloads are paused.</div><button class="btn small" id="btn-resume-all">Resume</button></div>
+    <h3 id="queue-head" hidden>Up next</h3>
+    <ul id="queue" class="queue"></ul>
+    <div id="tasks"></div>
+    <details id="activity">
+      <summary>Activity log</summary>
+      <pre id="log"></pre>
+    </details>
+  </section>
+
+  <!-- Settings -->
+  <section class="view" id="view-settings" hidden>
+    <div class="view-head"><h1>Settings</h1></div>
+    <div class="settings">
+      <div class="panel s-card s-about">
+        <div class="s-about-head">
+          <svg class="logo s-logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5"></rect><path d="M7 8h4.5v8H7zM12.5 8H17v8h-4.5z"></path></svg>
+          <div class="s-about-text"><div class="s-app">Toyota Garage</div><div class="muted small">Version <b id="u-version">?</b></div></div>
+          <button class="btn" id="u-check">Check for updates</button>
+        </div>
+        <div class="small s-status" id="u-status"></div>
+        <div id="u-new" class="note-bar ok-bar" hidden>
+          <div><b id="u-new-title"></b></div>
+          <div class="small" id="u-new-notes" style="white-space: pre-wrap"></div>
+          <div style="margin-top:8px"><button class="btn primary small" id="u-install">Install and restart</button>
+            <span class="muted small">Your data is backed up first. The old version is kept as "Toyota Garage (previous).exe".</span></div>
+        </div>
+        <details class="s-more" id="u-token-row">
+          <summary>Where updates come from <span class="muted small" id="u-token-state"></span></summary>
+          <p class="muted small">New versions come from the releases of <span class="mono" id="u-repo"></span> on GitHub; no sign-in is needed.
+            A GitHub token is only for a private copy of the repository (optional).</p>
+          <div class="inline"><input id="u-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button class="btn small" id="u-token-save">Save token</button></div>
+        </details>
+      </div>
+
+      <div class="panel s-card form">
+        <h3>General</h3>
+        <div class="s-row"><div><div class="s-label">Theme</div></div>
+          <div class="seg" id="s-theme"><button data-theme-choice="system">System</button><button data-theme-choice="light">Light</button><button data-theme-choice="dark">Dark</button></div></div>
+        <div class="s-row"><div><div class="s-label">Keep running when the window is closed</div>
+          <div class="muted small">Stays by the clock so downloads keep going. When off, closing quits (and asks first if a download is running).</div></div>
+          <label class="switch"><input type="checkbox" id="s-tray" data-setting="close_to_tray"><span></span></label></div>
+        <div class="s-row"><div><div class="s-label">Quit Toyota Garage</div><div class="muted small">Closes the app completely, including background downloads.</div></div>
+          <button class="btn" id="s-quit">Quit app</button></div>
+      </div>
+
+      <div class="panel s-card form">
+        <h3>Manuals and downloads</h3>
+        <label>Library folder <span class="muted small">(new cars are saved here)</span>
+          <div class="inline"><input id="s-lib" readonly><button class="btn small" id="s-lib-change">Change…</button></div>
+        </label>
+        <div class="s-pair">
+          <label>Seconds between TIS requests
+            <input id="s-wait" type="number" min="0.5" step="0.1" data-setting="wait">
+            <span class="muted small">0.5 is the safe minimum.</span>
+          </label>
+          <label>Hours a TIS login lasts
+            <input id="s-hours" type="number" min="1" max="24" step="0.5" data-setting="session_hours">
+            <span class="muted small">For the renewal reminder.</span>
+          </label>
+        </div>
+        <p class="muted small" id="s-pdf"></p>
+      </div>
+
+      <div class="panel s-card form">
+        <h3>TIS account</h3>
+        <div class="s-row"><div><div class="s-label" id="s-user"></div><div class="muted small">The password is kept in Windows Credential Manager.</div></div>
+          <button class="btn" id="s-forget">Forget saved password</button></div>
+        <h3>Parts</h3>
+        <label>Parts site for lookups and prices <span class="muted small">({part} is replaced by the part number)</span>
+          <input id="s-parts-url" spellcheck="false" data-setting="parts_lookup_url">
+        </label>
+      </div>
+
+      <div class="panel s-card form">
+        <h3>Your data</h3>
+        <p class="muted small">Garage, jobs, parts, bookmarks, notes and photos are kept in <span id="s-datadir" class="mono"></span>.
+          A backup puts all of that in one zip (not your TIS login or the manuals), handy for moving to a new PC.</p>
+        <div class="s-buttons"><button class="btn small" id="s-data-open">Open data folder</button><button class="btn small" id="s-backup">Back up…</button><button class="btn small" id="s-restore">Restore…</button></div>
+        <p class="muted small">To run from a USB stick, make a folder named <b>data</b> next to Toyota Garage.exe; the app then keeps everything there.</p>
+      </div>
+
+      <p class="muted small s-foot">Settings save as you change them. Downloads use tis-clone by rootflags (GPL-3.0), for personal use with your own TIS subscription.</p>
+    </div>
+  </section>
+</div>
+
+<!-- Login -->
+<div class="modal" id="m-login" hidden>
+  <div class="dialog">
+    <h2>Log in to TIS</h2>
+    <p class="reason" id="login-reason" hidden></p>
+    <div class="guard" id="login-guard" hidden>
+      <b>Ubuntu is downloading right now:</b> <span id="login-guard-list"></span>.
+      TIS allows one login at a time, so logging in here will log that download out.
+      <label class="check"><input type="checkbox" id="login-guard-ok"> Log in here anyway</label>
+    </div>
+    <div class="login-step" data-step="creds">
+      <label>Username (email)<input id="login-user" autocomplete="username"></label>
+      <label>Password<input id="login-pass" type="password" autocomplete="current-password"></label>
+      <label class="check"><input type="checkbox" id="login-remember" checked> Remember my password (saved in Windows Credential Manager)</label>
+      <p class="muted small">TIS allows one login at a time. Logging in here ends any other TIS login, such as in a web browser.</p>
+      <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="login-go">Continue</button></div>
+    </div>
+    <div class="login-step" data-step="choose" hidden>
+      <p>Where should TIS send your 2FA code?</p>
+      <div id="login-choices" class="choices"></div>
+      <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="login-send">Send code</button></div>
+    </div>
+    <div class="login-step" data-step="code" hidden>
+      <p>Type the code TIS just sent you.</p>
+      <label>Code<input id="login-code" inputmode="numeric" autocomplete="one-time-code" class="code"></label>
+      <div class="actions"><button class="btn ghost" id="login-restart">Send a new code</button><button class="btn primary" id="login-finish">Log in</button></div>
+    </div>
+    <div class="login-step" data-step="busy" hidden><div class="spinner"></div><p id="login-busy-text">Talking to TIS…</p></div>
+    <p class="error" id="login-error" hidden></p>
+  </div>
+</div>
+
+<!-- Add car -->
+<div class="modal" id="m-add" hidden>
+  <div class="dialog wide">
+    <h2>Add a car</h2>
+    <div class="row3">
+      <label>Make<select id="add-make"><option value="">Choose…</option><option>TOYOTA</option><option>LEXUS</option><option>SCION</option></select></label>
+      <label>Model<select id="add-model" disabled><option value="">Choose the make first</option></select></label>
+      <label>Year<select id="add-year" disabled><option value="">Choose the model first</option></select></label>
+    </div>
+    <div id="add-loading" class="muted" hidden><span class="spinner small"></span> <span id="add-loading-text"></span></div>
+    <p class="error" id="add-error" hidden></p>
+    <div id="add-results" hidden>
+      <h3>What to download</h3>
+      <div id="add-sections" class="checks"></div>
+      <div id="add-docs-wrap" hidden><h4>Other manuals TIS lists for this car</h4><div id="add-docs" class="checks"></div></div>
+      <h4>Extras</h4>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="x-ref" checked> Owner's manuals, maintenance guide and other reference documents</label>
+        <label class="check"><input type="checkbox" id="x-sb" checked> Service bulletins, tech tips and recalls</label>
+        <label class="check"><input type="checkbox" id="x-frm" checked> Labor times (Flat Rate Manual)</label>
+      </div>
+      <label>Name in My cars<input id="add-name"></label>
+      <p class="muted small">A car usually takes a few hours to download. You can close the window; it keeps going in the tray.</p>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" data-close>Cancel</button>
+      <button class="btn primary" id="add-go" disabled>Download</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import -->
+<div class="modal" id="m-import" hidden>
+  <div class="dialog wide">
+    <h2>Import cars you already downloaded</h2>
+    <div id="import-list"></div>
+    <p class="muted small" id="import-none" hidden>No downloads from Ubuntu or Z:\Toyota Manuals were found.</p>
+    <div class="actions spread">
+      <button class="btn" id="btn-add-folder">Add a folder…</button>
+      <button class="btn primary" data-close>Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ask for a name -->
+<div class="modal" id="m-ask" hidden>
+  <div class="dialog">
+    <h2 id="ask-title"></h2>
+    <label><span id="ask-label"></span><input id="ask-input"></label>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ask-ok">OK</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-newcar" hidden>
+  <div class="dialog wide">
+    <h2 id="nc-title">Add a car</h2>
+    <div class="choice-row" id="nc-choices">
+      <button class="choice" id="nc-download"><b>Download its manuals from TIS</b><span>Pick the make, model and year; the manuals download in the background. Needs your TIS login.</span></button>
+      <button class="choice" id="nc-plain"><b>Just add the car</b><span>Keep track of it, its jobs and parts now. You can get its manuals any time later.</span></button>
+    </div>
+    <div id="nc-form" hidden>
+      <div class="row3">
+        <label>Make<select id="nc-make"><option>Toyota</option><option>Lexus</option><option>Scion</option></select></label>
+        <label>Model<input id="nc-model" placeholder="ie: Tacoma"></label>
+        <label>Year<input id="nc-year" inputmode="numeric" maxlength="4" placeholder="ie: 1997"></label>
+      </div>
+      <div class="row2"><label>Name<input id="nc-name" placeholder="Filled in from the above"></label><label>VIN (optional)<input id="nc-vin" maxlength="17" spellcheck="false"></label></div>
+      <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="nc-save">Add car</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="m-getman" hidden>
+  <div class="dialog wide">
+    <h2 id="gm-title">Get manuals</h2>
+    <div class="choice-row three">
+      <button class="choice" id="gm-tis"><b>Download from TIS</b><span>Needs your TIS login (it signs out any other TIS session).</span></button>
+      <button class="choice" id="gm-folder"><b>Link a folder</b><span>Manuals you already downloaded, in a car folder or a combined site.</span></button>
+      <button class="choice" id="gm-import"><b>Pick from what's found</b><span>Downloads found in Ubuntu or on Z:.</span></button>
+    </div>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-part" hidden>
+  <div class="dialog wide">
+    <h2 id="pt-title">Part</h2>
+    <div class="row2"><label>Name<input id="pt-name"></label><label>Part number<input id="pt-num" spellcheck="false" placeholder="ie: 04465-60320"></label></div>
+    <label>Description<textarea id="pt-desc" rows="2"></textarea></label>
+    <div class="row3">
+      <label>Category<input id="pt-cat" list="pt-cats"></label>
+      <label>On hand<input id="pt-qty" type="number" min="0"></label>
+      <label>Reorder at<input id="pt-min" type="number" min="0"></label>
+    </div>
+    <datalist id="pt-cats"></datalist>
+    <div class="label-like">Fits</div>
+    <div class="chips" id="pt-fits"></div>
+    <div class="row3">
+      <label>What I paid<input id="pt-cost" placeholder="ie: 42.50"></label>
+      <label>Vendor<input id="pt-vendor"></label>
+      <label>Dealer price<div class="inline"><input id="pt-price" readonly><button class="btn small" id="pt-getprice">Get price</button></div></label>
+    </div>
+    <label>Link<div class="inline"><input id="pt-link" placeholder="Paste a product page, or leave empty to search the parts site"><button class="btn small" id="pt-open">Open</button></div></label>
+    <label>Notes<textarea id="pt-notes" rows="2"></textarea></label>
+    <div class="actions spread"><button class="btn ghost danger-text" id="pt-delete">Delete part</button><div><button class="btn ghost" data-close>Cancel</button> <button class="btn primary" id="pt-save">Save</button></div></div>
+  </div>
+</div>
+
+<div class="modal" id="m-jobpart" hidden>
+  <div class="dialog">
+    <h2>Add a part to this job</h2>
+    <label>From your parts<input id="jp-search" list="jp-inv" placeholder="Type to pick from inventory, or fill in below"></label>
+    <datalist id="jp-inv"></datalist>
+    <div class="row2"><label>Name<input id="jp-name"></label><label>Part number<input id="jp-num" spellcheck="false"></label></div>
+    <div class="row2"><label>Quantity<input id="jp-qty" type="number" min="1" value="1"></label><label>Cost each<input id="jp-cost" placeholder="Fetched from the parts site if empty"></label></div>
+    <label>Where to buy / order #<input id="jp-where"></label>
+    <p class="muted small" id="jp-stock"></p>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="jp-save">Add</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-close" hidden>
+  <div class="dialog">
+    <h2>Toyota Garage is still working</h2>
+    <p id="close-text"></p>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="close-quit">Quit</button><button class="btn primary" id="close-tray">Keep going in the background</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-restore" hidden>
+  <div class="dialog">
+    <h2>Restore is ready</h2>
+    <p>The backup is restored the next time Toyota Garage starts. Your current data is saved first as a "before-restore" zip in the data folder.</p>
+    <div class="actions"><button class="btn ghost" data-close>Later</button><button class="btn primary" id="restore-quit">Quit now</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-car" hidden>
+  <div class="dialog wide">
+    <h2>Car details</h2>
+    <div class="car-edit-top">
+      <div id="cd-art" class="cd-art"></div>
+      <div class="cd-photo-btns">
+        <button class="btn" id="cd-photo">Choose a photo…</button>
+        <button class="btn ghost" id="cd-photo-remove">Remove photo</button>
+        <div class="row2">
+          <label>Icon<select id="cd-icon"><option value="">Automatic</option><option value="sedan">Sedan</option><option value="suv">SUV</option><option value="truck">Pickup truck</option><option value="van">Van / minivan</option><option value="hatch">Hatchback</option></select></label>
+          <label>Card color<select id="cd-hue"><option value="">Automatic</option><option value="0">Red</option><option value="25">Orange</option><option value="45">Gold</option><option value="130">Green</option><option value="190">Teal</option><option value="215">Blue</option><option value="265">Purple</option><option value="300">Magenta</option><option value="gray">Gray</option></select></label>
+        </div>
+      </div>
+    </div>
+    <label>Name<input id="cd-name"></label>
+    <div class="row3">
+      <label>VIN<input id="cd-vin" maxlength="17" spellcheck="false"></label>
+      <label>License plate<input id="cd-plate"></label>
+      <label>Color<input id="cd-color"></label>
+    </div>
+    <div class="row3">
+      <label>Engine / trim<input id="cd-engine"></label>
+      <label>Mileage<input id="cd-mileage"></label>
+      <label>Bought<input id="cd-purchased" placeholder="ie: 2019-05"></label>
+    </div>
+    <h3 class="cd-h">Ownership history</h3>
+    <div class="muted small">Oldest first. The last one is shown on the car's card as the current owner.</div>
+    <div id="cd-owners"></div>
+    <button class="btn small" id="cd-add-owner">+ Add owner</button>
+    <label>Notes<textarea id="cd-notes" rows="3"></textarea></label>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="cd-save">Save</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-remove" hidden>
+  <div class="dialog">
+    <h2 id="rm-title">Remove car</h2>
+    <p id="rm-text" class="muted"></p>
+    <label class="check" id="rm-delete-wrap"><input type="checkbox" id="rm-delete"><span>Also move its downloaded manuals to the Recycle Bin<div class="sub" id="rm-delete-sub"></div></span></label>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="rm-ok">Remove</button></div>
+  </div>
+</div>
+
+<div id="menu" class="menu" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="common.js"></script>
+<script src="app.js"></script>
+<script src="shop.js"></script>
+</body>
+</html>

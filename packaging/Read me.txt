@@ -1,0 +1,74 @@
+Toyota Garage
+=============
+
+A garage for your Toyota and Lexus cars: repair jobs, parts, and the factory service manuals.
+(This is the new version of "Toyota Manuals".)
+
+Setup on a new PC
+1. Unzip this folder anywhere you like (for example Documents or C:\Toyota Garage).
+2. Double-click "Toyota Garage.exe". Nothing to install: it is one file.
+   (Windows 11 already has the Edge WebView2 runtime it uses. If Windows SmartScreen
+   warns about an unknown app, click "More info" > "Run anyway".)
+3. Optional: right-click the exe > "Show more options" > "Send to" > "Desktop (create shortcut)",
+   or pin it to Start.
+
+Moving up from Toyota Manuals on the same PC
+- Quit Toyota Manuals first (right-click its icon by the clock > Quit). Only one of the two can run.
+- The first time it starts, Toyota Garage takes over your settings, bookmarks, notes and jobs: it renames
+  %APPDATA%\Toyota Manuals to %APPDATA%\Toyota Garage. To be safe, copy that folder somewhere first.
+  Your manuals stay where they are.
+
+What it does
+- Garage: every car you keep track of, with or without manuals. Add a car by hand now and get its
+  manuals from TIS later, if you want them.
+- Manuals: download them from TIS (with your own subscription) or import ones you already have.
+- Search: page titles, manual text, PDF text and file names, trouble codes (P0171) and part numbers.
+  Put "quotes" around an exact phrase; put - in front of a word to leave it out.
+- Recent: the manual pages you opened last, by car.
+- Jobs: checklists, notes, photos, saved manual pages, and the parts each job needs or has on order.
+- Parts: a running list of the parts you have, which cars they fit, and what needs ordering. Jobs use
+  the same list, so you can see what is on hand.
+- Part names and dealer prices: type just a part number and the app asks the parts site in Settings
+  (Keating Toyota to start with) for its name and price. It needs the internet, and the site must list that exact number.
+- Deleting: tick several jobs or parts and use Delete in the bar, or use a job's "..." menu or a part's
+  trash icon.
+- Spreadsheet import: bring in a parts list from a .csv or .xlsx file, or export yours to .csv.
+
+Closing the app
+- The X quits. If a download, a copy or a PDF job is running, it asks first: quit, keep going in the
+  background (it stays by the clock), or cancel. A download carries on from where it stopped next time.
+- Rather have it always stay by the clock? Tick "Keep running in the background" in Settings.
+
+What it keeps, and where
+- Your manuals:   Documents\Toyota Garage   (change in Settings; an existing setup keeps its folder)
+- Settings, garage, jobs, parts, bookmarks, notes, photos and the search index:   %APPDATA%\Toyota Garage
+- Your TIS password (only if you tick "Remember"):   Windows Credential Manager
+This zip contains none of those, so it starts fresh.
+Settings > Your data shows the folder and opens it.
+
+Bringing your things from another PC
+- Copy the car folders to the new PC, or to a USB/network drive, then use Import > "Add a folder".
+  No re-download needed.
+- To also bring your cars, parts, jobs, bookmarks, notes and photos: on the old PC, Settings > Your data >
+  "Back up..." saves them in one zip. On the new PC, "Restore..." and pick that zip; it's applied the next
+  time the app starts, and what was there is saved first. The backup has no TIS password or login and no
+  manuals. (Notes are tied to the car folder's location.)
+- A combined site (one techinfo.toyota.com with a 'Download records' folder holding one folder per car)
+  can be added the same way: each car shows up on its own.
+
+Running it from a USB stick (portable)
+- Make a folder named "data" next to "Toyota Garage.exe". The app then keeps everything there instead of in
+  %APPDATA%. To bring your things along, back up first, then restore into it. If you log in to TIS from it,
+  the login cookies are kept in that folder too. Manuals still go to the library folder in Settings.
+
+Updates
+- Settings > "Check for updates" (nothing to set up). "Install and restart" backs up your data, swaps in the new exe and keeps the old one
+  as "Toyota Garage (previous).exe". The app also checks quietly when it starts.
+
+Optional
+- Combined PDFs per manual need wkhtmltopdf (https://wkhtmltopdf.org) installed in its default folder.
+
+Remember: TIS allows one login at a time. Logging in here signs out any other TIS session.
+
+The downloader is based on tis-clone (GPL-3.0); see the license file. The app's source is in
+"Source code.zip".

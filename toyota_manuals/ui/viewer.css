@@ -1,0 +1,34 @@
+body.viewer { flex-direction: column; overflow: hidden; }
+#toolbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--side); border-bottom: 1px solid var(--line); flex: none; }
+.group { display: flex; gap: 2px; }
+.tb { position: relative; font: inherit; font-size: 15px; min-width: 34px; height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); cursor: pointer; padding: 0 8px; }
+.tb:hover { background: var(--hover); }
+.tb.on { background: var(--red-soft); color: var(--red); }
+.tb.small { min-width: 26px; height: 26px; font-size: 12px; }
+.tb .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.crumbs { flex: 1; min-width: 0; line-height: 1.25; }
+.crumb-manual { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vsearch { position: relative; width: 280px; }
+.vsearch input { width: 100%; font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--input-line); background: var(--input); color: var(--ink); }
+.vresults { position: absolute; top: 38px; right: 0; width: 460px; max-height: 70vh; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.2); padding: 6px; z-index: 5; }
+.vresults .hit { margin-bottom: 4px; }
+#stage { flex: 1; display: flex; min-height: 0; }
+#frame { flex: 1; border: 0; background: #fff; }
+#notes { width: 300px; border-left: 1px solid var(--line); background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.notes-head { display: flex; justify-content: space-between; align-items: center; }
+#v-note { min-height: 160px; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--input-line); background: var(--input); color: var(--ink); resize: vertical; }
+.photos img { cursor: pointer; }
+.photo { position: relative; }
+.photo button { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font-size: 11px; }
+body.shop #toolbar { padding: 10px 12px; gap: 14px; }
+body.shop .tb { font-size: 20px; min-width: 48px; height: 46px; }
+body.shop .crumb-title { font-size: 18px; }
+body.shop .vsearch input { font-size: 17px; padding: 10px 12px; }
+body.shop #v-note { font-size: 17px; }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 50; }
+#lightbox img { max-width: 94vw; max-height: 94vh; }
+
+.menu-new { display: flex; gap: 6px; padding: 4px 6px; }
+.menu-input { flex: 1; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--input-line); border-radius: 7px; background: var(--input); color: var(--ink); min-width: 200px; }
+.menu .menu-new button { width: auto; display: inline-block; }
