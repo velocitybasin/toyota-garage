@@ -23,7 +23,7 @@ def show(when):
 
 
 def page_of(pw):
-    for _ in range(60):
+    for _ in range(25):
         try:
             b = pw.chromium.connect_over_cdp("http://127.0.0.1:9222")
             pages = [p for c in b.contexts for p in c.pages]
@@ -33,6 +33,11 @@ def page_of(pw):
         except Exception as e:
             last = e
         time.sleep(1)
+    for p in psutil.process_iter(["pid", "name", "cmdline"]):
+        if (p.info["name"] or "").lower() in ("msedgewebview2.exe", "toyota garage.exe"):
+            print(p.info["pid"], " ".join(p.info["cmdline"] or [])[:1200])
+    from PIL import ImageGrab
+    ImageGrab.grab().save("screen.png")
     raise SystemExit("no window: %s" % last)
 
 

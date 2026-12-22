@@ -8,6 +8,10 @@ jobs:
   released:
     runs-on: windows-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [env, policy]
     env:
       PYTHONUTF8: "1"
     steps:
@@ -15,10 +19,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -q playwright psutil
+      - run: python -m pip install -q playwright psutil pillow
       - name: Get v1.1.0
         shell: pwsh
         run: |
           Invoke-WebRequest "https://github.com/velocitybasin/toyota-garage/releases/download/v1.1.0/Toyota.Garage.portable.zip" -OutFile old.zip
           Expand-Archive old.zip old
+      - if: matrix.how == 'policy'
+        shell: pwsh
+        run: |
+          $k = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force $k | Out-Null
+          New-ItemProperty -Path $k -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" -PropertyType String | Out-Null
       - run: python tests/windows/update_check.py "old/Toyota Garage"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.how }}
+          path: screen.png
