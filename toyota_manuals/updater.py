@@ -2,14 +2,15 @@
 
 A release is made by GitHub Actions when one is published on GitHub (v1.2.0) and carries the portable zip.  The
 repository is public, so no sign-in is needed; a GitHub token (kept in Windows Credential Manager) is only used
-when one is saved, for a private copy of the repository.  Installing: the new exe is unpacked next to the running one, then a small script
-waits for the app to quit, swaps the files (the old exe is kept as "Toyota Garage (previous).exe") and starts it.
+when one is saved, for a private copy of the repository.  Installing: the new app folder is unpacked next to the running exe, then a small
+script waits for the app to quit, swaps the files (the old ones are kept in "Previous version") and starts it.
 """
 
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,8 +91,12 @@ def running_exe():
     return os.path.abspath(sys.executable) if getattr(sys, "frozen", False) else None
 
 
+STAGE = "Update (unpacking)"          # next to the exe: the new version, until the app has quit
+PREVIOUS = "Previous version"          # next to the exe: the version before the last update
+
+
 def download(info, token=None, timeout=60):
-    """Fetch the release zip and unpack the exe next to the running one as 'Toyota Garage (new).exe'"""
+    """Fetch the release zip and unpack the app folder's files next to the running exe, in STAGE"""
     token = token or get_token()
     exe = running_exe()
     if not exe:
@@ -107,35 +112,65 @@ def download(info, token=None, timeout=60):
         z = zipfile.ZipFile(io.BytesIO(r.content))
     except zipfile.BadZipFile:
         raise UpdateError("The download isn't a zip.")
-    name = next((n for n in z.namelist() if n.replace("\\", "/").split("/")[-1] == EXE), None)
-    if not name:
+    names = [n.replace("\\", "/") for n in z.namelist()]
+    top = next((n[:-len(EXE)] for n in names if n == EXE or n.endswith("/" + EXE)), None)
+    if top is None:
         raise UpdateError("The release zip has no %s." % EXE)
-    new = os.path.join(os.path.dirname(exe), "Toyota Garage (new).exe")
+    folder = os.path.dirname(exe)
+    stage = os.path.join(folder, STAGE)
     try:
-        with z.open(name) as src, open(new, "wb") as out:
-            out.write(src.read())
+        if os.path.isdir(stage):
+            shutil.rmtree(stage)
+        for info_, n in zip(z.infolist(), names):
+            if not n.startswith(top) or n.endswith("/"):
+                continue
+            rel = n[len(top):]
+            if not rel or rel.split("/")[0] in ("data", STAGE, PREVIOUS):
+                continue
+            dst = os.path.join(stage, *rel.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with z.open(info_) as src, open(dst, "wb") as out:
+                shutil.copyfileobj(src, out)
     except OSError as e:
         raise UpdateError("Couldn't save the new version next to the app (%s). Is the folder read-only?" % e.strerror)
-    return new
+    return stage
 
 
-def install_on_exit(new_exe):
-    """Start a hidden helper that swaps the exe once this process has ended, then starts the new one"""
+def install_on_exit(stage):
+    """Start a hidden helper that, once this process has ended, moves the app's files to PREVIOUS, moves the new
+    ones in from STAGE and starts the app again.  The data folder (portable mode) and anything else of the
+    user's in the folder stay where they are; if the swap fails, the old files go back."""
     exe = running_exe()
-    if not exe or not os.path.isfile(new_exe):
+    if not exe or not os.path.isfile(os.path.join(stage, EXE)):
         raise UpdateError("Nothing to install.")
     folder = os.path.dirname(exe)
-    old = os.path.join(folder, "Toyota Garage (previous).exe")
+    prev = os.path.join(folder, PREVIOUS)
+    app_files = os.path.join(folder, "app files")
     script = os.path.join(tempfile.gettempdir(), "toyota-garage-update.cmd")
+    pid = os.getpid()
     lines = [
         "@echo off",
-        "rem Toyota Garage update: wait for the app to quit, swap the exe, start the new one",
+        "rem Toyota Garage update: wait for the app to quit, swap its files, start the new version",
         ":wait",
-        'tasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto wait)' % (os.getpid(), os.getpid()),
-        'del /f /q "%s" 2>nul' % old,
-        'move /y "%s" "%s" >nul' % (exe, old),
-        'move /y "%s" "%s" >nul || move /y "%s" "%s" >nul' % (new_exe, exe, old, exe),
+        'tasklist /FI "PID eq %d" 2>nul | find "%d" >nul && (timeout /t 1 /nobreak >nul & goto wait)' % (pid, pid),
+        'if exist "%s" rmdir /s /q "%s"' % (prev, prev),
+        'mkdir "%s"' % prev,
+        'del /f /q "%s" 2>nul' % os.path.join(folder, "Toyota Garage (previous).exe"),
+        'move /y "%s" "%s\\" >nul || goto fail' % (exe, prev),
+        'if exist "%s" move /y "%s" "%s\\" >nul || goto undo' % (app_files, app_files, prev),
+        'robocopy "%s" "%s" /E /MOVE /NFL /NDL /NJH /NJS /NP >nul' % (stage, folder),
+        'if errorlevel 8 goto undo',
+        'if not exist "%s" goto undo' % exe,
+        'if exist "%s" rmdir /s /q "%s"' % (stage, stage),
         'start "" "%s"' % exe,
+        'goto done',
+        ':undo',
+        'if exist "%s" rmdir /s /q "%s"' % (app_files, app_files),
+        'del /f /q "%s" 2>nul' % exe,
+        'robocopy "%s" "%s" /E /MOVE /NFL /NDL /NJH /NJS /NP >nul' % (prev, folder),
+        ':fail',
+        'start "" "%s"' % exe,
+        ':done',
         'del "%~f0"',
     ]
     with open(script, "w", encoding="mbcs" if os.name == "nt" else "utf-8") as fh:

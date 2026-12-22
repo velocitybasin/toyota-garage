@@ -6,7 +6,7 @@ A garage for your Toyota and Lexus cars: repair jobs, parts, and the factory ser
 
 Setup on a new PC
 1. Unzip this folder anywhere you like (for example Documents or C:\Toyota Garage).
-2. Double-click "Toyota Garage.exe". Nothing to install: it is one file.
+2. Double-click "Toyota Garage.exe". Nothing to install. Keep it together with its "app files" folder.
    (Windows 11 already has the Edge WebView2 runtime it uses. If Windows SmartScreen
    warns about an unknown app, click "More info" > "Run anyway".)
 3. Optional: right-click the exe > "Show more options" > "Send to" > "Desktop (create shortcut)",
@@ -63,7 +63,7 @@ Running it from a USB stick (portable)
 
 Updates
 - Settings > "Check for updates" (nothing to set up). "Install and restart" backs up your data, swaps in the new exe and keeps the old one
-  as "Toyota Garage (previous).exe". The app also checks quietly when it starts.
+  in the "Previous version" folder. The app also checks quietly when it starts.
 
 Optional
 - Combined PDFs per manual need wkhtmltopdf (https://wkhtmltopdf.org) installed in its default folder.

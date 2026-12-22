@@ -46,4 +46,5 @@ It makes `dist\Toyota Garage.exe`, a single file you can put anywhere.
 GitHub Actions (`.github/workflows/build.yml`) builds the exe on every push to `main` (download it from the
 run's Artifacts). Publishing a Release on GitHub with a version tag such as `v1.2.0` builds that
 version and attaches `Toyota Garage (portable).zip` to it. The app's Settings > Updates checks the latest Release (no sign-in needed) and can install it: it
-backs up your data, swaps the exe and keeps the previous one as `Toyota Garage (previous).exe`.
+backs up your data, swaps the app's files and keeps the previous ones in `Previous version`.
+The app ships as a folder (`Toyota Garage.exe` plus `app files`), which starts much faster than a single exe.

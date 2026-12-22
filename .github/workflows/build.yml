@@ -39,7 +39,7 @@ jobs:
       - name: Check the Python compiles
         run: python -m compileall -q toyota_manuals
 
-      - name: Build the exe
+      - name: Build the app folder
         run: |
           python make_icon.py
           pyinstaller --noconfirm --clean ToyotaManuals.spec
@@ -49,7 +49,7 @@ jobs:
         run: |
           $dir = "release/Toyota Garage"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Copy-Item "dist/Toyota Garage.exe" $dir
+          Copy-Item "dist/Toyota Garage/*" $dir -Recurse
           Copy-Item "packaging/Read me.txt" $dir
           Copy-Item "packaging/License (tis-clone GPL-3.0).txt" $dir
           git archive --format=zip -o "$dir/Source code.zip" HEAD
