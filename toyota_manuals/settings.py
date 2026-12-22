@@ -7,6 +7,8 @@ import sys
 import random
 import threading
 
+from . import datafile
+
 APP_NAME = "Toyota Garage"
 OLD_APP_NAME = "Toyota Manuals"             # before the rename: its folder is moved over once
 KEYRING_SERVICE = "Toyota Manuals (TIS)"    # kept, so a saved password still works
@@ -186,11 +188,7 @@ class Settings:
         self.path = os.path.join(app_dir(), "settings.json")
         self.lock = threading.RLock()
         self.data = dict(DEFAULTS)
-        try:
-            with open(self.path, encoding="utf-8") as fh:
-                self.data.update(json.load(fh))
-        except (OSError, ValueError):
-            pass
+        self.data.update(datafile.load(self.path) or {})
         if not self.data["library_dir"]:
             self.data["library_dir"] = os.path.join(documents_dir(), APP_NAME)
         if not self.data.get("close_default_v2"):
@@ -217,10 +215,7 @@ class Settings:
 
     def save(self):
         with self.lock:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(self.data, fh, indent=2)
-            os.replace(tmp, self.path)
+            datafile.save(self.path, self.data, 2)
 
     @property
     def cookies(self):

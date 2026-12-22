@@ -25,6 +25,14 @@
 
 <div id="content">
   <div id="alerts">
+    <div id="data-alert" class="alert warn" hidden>
+      <div><b id="data-alert-title"></b> <span id="data-alert-text"></span></div>
+      <div class="alert-buttons"><button class="btn small" id="data-alert-open">Open data folder</button> <button class="btn ghost small" id="data-alert-close">OK</button></div>
+    </div>
+    <div id="update-bar" class="alert info" hidden>
+      <div><b id="update-bar-title"></b> <span>Your data is backed up before it installs.</span></div>
+      <div class="alert-buttons"><button class="btn primary small" id="update-bar-install">Install and restart</button> <button class="btn small" id="update-bar-notes">What's new</button> <button class="btn ghost small" id="update-bar-close">Dismiss</button></div>
+    </div>
     <div id="login-needed" class="alert danger" hidden>
       <div><b>TIS logged you out.</b> Downloads are paused until you enter a new 2FA code.</div>
       <button class="btn primary small" id="btn-login-needed">Log in</button>
@@ -233,7 +241,8 @@
           <button class="btn" id="s-forget">Forget saved password</button></div>
         <h3>Parts</h3>
         <label>Parts site for lookups and prices <span class="muted small">({part} is replaced by the part number)</span>
-          <input id="s-parts-url" spellcheck="false" data-setting="parts_lookup_url">
+          <input id="s-parts-url" spellcheck="false" data-setting="parts_lookup_url" aria-describedby="s-parts-url-error">
+          <span class="error" id="s-parts-url-error" role="alert" hidden></span>
         </label>
       </div>
 
@@ -242,6 +251,8 @@
         <p class="muted small">Garage, jobs, parts, bookmarks, notes and photos are kept in <span id="s-datadir" class="mono"></span>.
           A backup puts all of that in one zip (not your TIS login or the manuals), handy for moving to a new PC.</p>
         <div class="s-buttons"><button class="btn small" id="s-data-open">Open data folder</button><button class="btn small" id="s-backup">Back up…</button><button class="btn small" id="s-restore">Restore…</button></div>
+        <p class="muted small">The app also copies your garage, jobs, parts and notes once a day and keeps the last 14 copies<span id="s-lastcopy"></span>.
+          If a data file is ever damaged, it goes back to the newest good copy. Photos aren't in the daily copies, so use Back up… for those, ideally onto another drive.</p>
         <p class="muted small">To run from a USB stick, make a folder named <b>data</b> next to Toyota Garage.exe; the app then keeps everything there.</p>
       </div>
 
@@ -391,6 +402,15 @@
     <label>Link<div class="inline"><input id="pt-link" placeholder="Paste a product page, or leave empty to search the parts site"><button class="btn small" id="pt-open">Open</button></div></label>
     <label>Notes<textarea id="pt-notes" rows="2"></textarea></label>
     <div class="actions spread"><button class="btn ghost danger-text" id="pt-delete">Delete part</button><div><button class="btn ghost" data-close>Cancel</button> <button class="btn primary" id="pt-save">Save</button></div></div>
+  </div>
+</div>
+
+<div class="modal" id="m-finish" hidden>
+  <div class="dialog">
+    <h2 id="fj-title">Finish job</h2>
+    <p>Which of these parts went into the car? Checked parts come out of your inventory. The rest stay available for other jobs.</p>
+    <div id="fj-parts" class="checks"></div>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="fj-save">Mark done</button></div>
   </div>
 </div>
 

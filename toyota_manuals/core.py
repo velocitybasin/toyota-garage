@@ -11,7 +11,7 @@ import threading
 import time
 import traceback
 
-from . import engine, garage as garage_mod, job, library, login, pdfs, search as search_mod, settings as settings_mod, userdata
+from . import datafile, engine, garage as garage_mod, job, library, login, pdfs, search as search_mod, settings as settings_mod, userdata
 
 LOOKUP_SECTIONS = [
     ("rm", "Repair manual"), ("ewd", "Wiring diagrams"), ("bm", "Body/collision repair"), ("nm", "New car features"),
@@ -95,12 +95,28 @@ class Core:
         self.logged_in = None               # None: don't know yet
         self.renew_warned = False
         self.userdata = userdata.UserData()
+        self.daily_copy()
         self.search = search_mod.Search()
         self.index_wake = threading.Event()
         self.pdf_task = None
         threading.Thread(target=self.check_session, daemon=True, name="session check").start()
         threading.Thread(target=self._indexer, daemon=True, name="search index").start()
         threading.Thread(target=self._session_timer, daemon=True, name="session timer").start()
+        threading.Thread(target=self._copy_timer, daemon=True, name="daily copy").start()
+
+    # ---- the daily copy of your data ------------------------------------------------------------------
+
+    def daily_copy(self):
+        """Copy the data files if today's copy isn't there yet (see datafile.py)"""
+        try:
+            datafile.daily_copy(settings_mod.app_dir())
+        except Exception:
+            self.log.write("The daily copy of your data failed:\n" + traceback.format_exc())
+
+    def _copy_timer(self):
+        while True:
+            time.sleep(3600)
+            self.daily_copy()
 
     # ---- search index ---------------------------------------------------------------------------------
 

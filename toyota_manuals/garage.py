@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 
+from . import datafile
 from . import settings as settings_mod
 
 FIELDS = ("name", "make", "model", "year", "nickname", "vin", "plate", "color", "mileage", "engine",
@@ -34,19 +35,11 @@ class Garage:
     def __init__(self):
         self.path = os.path.join(settings_mod.app_dir(), "garage.json")
         self.lock = threading.RLock()
-        self.cars = []
-        try:
-            with open(self.path, encoding="utf-8") as fh:
-                self.cars = json.load(fh).get("cars", [])
-        except (OSError, ValueError):
-            pass
+        self.cars = (datafile.load(self.path) or {}).get("cars", [])
 
     def save(self):
         with self.lock:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({"cars": self.cars}, fh, indent=1)
-            os.replace(tmp, self.path)
+            datafile.save(self.path, {"cars": self.cars})
 
     def get(self, car_id):
         """By garage id, or by the path of its manuals"""

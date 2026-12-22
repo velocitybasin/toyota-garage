@@ -734,6 +734,7 @@ async function loadSettings() {
   $("s-mwin").checked = !!s.manuals_in_window;
   manualsInWindow = !!s.manuals_in_window;
   $("s-parts-url").value = s.parts_lookup_url || "";
+  partsUrlError("");
   loadDataInfo();
   loadUpdateInfo();
   $("s-user").textContent = s.username ? "TIS user: " + s.username : "No TIS user saved yet.";
@@ -747,9 +748,21 @@ for (const b of document.querySelectorAll("[data-theme-choice]")) b.addEventList
   markTheme(b.dataset.themeChoice);
   await call("save_settings", { theme: b.dataset.themeChoice });
 });
+function partsUrlError(text) {
+  $("s-parts-url-error").textContent = text;
+  $("s-parts-url-error").hidden = !text;
+  $("s-parts-url").setAttribute("aria-invalid", text ? "true" : "false");
+}
 async function saveSetting(patch, note) {
-  try { await call("save_settings", patch); toast(note || "Saved."); return true; }
-  catch (e) { toast(e.message); loadSettings(); return false; }
+  try { await call("save_settings", patch); }
+  catch (e) {
+    if ("parts_lookup_url" in patch) { partsUrlError(e.message); return false; }    // what was typed stays, to fix
+    toast(e.message); loadSettings(); return false;
+  }
+  if ("manuals_in_window" in patch) manualsInWindow = patch.manuals_in_window;
+  if ("parts_lookup_url" in patch) { partsUrlError(""); if (!patch.parts_lookup_url) loadSettings(); }
+  toast(note || "Saved.");
+  return true;
 }
 $("s-lib-change").addEventListener("click", async () => {
   const p = await call("choose_folder");
@@ -775,7 +788,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 whenApi(async () => {
   const carsNow = loadCars();
-  try { applyTheme((await call("settings")).theme); } catch (e) { applyTheme("system"); }
+  try { const s = await call("settings"); manualsInWindow = !!s.manuals_in_window; applyTheme(s.theme); } catch (e) { applyTheme("system"); }
+  showDataIssues();
   renderLogin();
   await carsNow;
   await refreshStatus();

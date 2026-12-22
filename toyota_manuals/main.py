@@ -164,12 +164,16 @@ class Api:
         if values.get("library_dir"):
             os.makedirs(values["library_dir"], exist_ok=True)
             keep["library_dir"] = values["library_dir"]
-        if values.get("parts_lookup_url") and re.match(r"^https?://", values["parts_lookup_url"]):
-            keep["parts_lookup_url"] = values["parts_lookup_url"].strip()
+        if "parts_lookup_url" in values:
+            url = str(values["parts_lookup_url"] or "").strip() or settings_mod.DEFAULTS["parts_lookup_url"]
+            if not re.match(r"^https?://[^\s/]+\.[^\s/]+(/\S*)?$", url):
+                raise login.LoginError("Not saved: the address must start with https:// (or http://).")
+            if "{part}" not in url:
+                raise login.LoginError("Not saved: put {part} in the address where the part number goes.")
+            keep["parts_lookup_url"] = url
         if values.get("garage_view") in ("grid", "list"):
             keep["garage_view"] = values["garage_view"]
         if values.get("forget_password"):
-            from . import settings as settings_mod
             settings_mod.set_password(s["username"], "")
         s.update(keep)
         return True
@@ -520,6 +524,11 @@ class Api:
         return True
 
     @result
+    def finish_job(self, job_id, used):
+        self._core.userdata.finish_job(job_id, used or [])
+        return True
+
+    @result
     def add_job_part(self, job_id, values):
         part = self._core.userdata.add_job_part(job_id, values or {})
         if part is not None and part.get("num") and (not part.get("price") or not part.get("name")):
@@ -805,7 +814,10 @@ class Api:
     # ---- your data: where it is, backup and restore ----
     @result
     def data_info(self):
-        return {"folder": settings_mod.app_dir(), "portable": bool(settings_mod.portable_dir())}
+        from . import datafile
+        days = datafile.copies(settings_mod.app_dir())
+        return {"folder": settings_mod.app_dir(), "portable": bool(settings_mod.portable_dir()),
+                "last_copy": os.path.basename(days[0])[:-4] if days else "", "issues": datafile.issues}
 
     @result
     def open_data_folder(self):
@@ -996,7 +1008,16 @@ def already_running():
 def main():
     if already_running():
         return
-    App().run()
+    try:
+        app = App()
+    except OSError as e:        # a data file is locked or unreadable: stop, rather than start empty over it
+        if os.name != "nt":
+            raise
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, "Toyota Garage can't open its data, so it didn't start. Nothing was changed.\n\n%s\n\n"
+                                         "Close any program using that file (or restart the PC), then try again." % e, "Toyota Garage", 0x10)
+        return
+    app.run()
 
 
 if __name__ == "__main__":

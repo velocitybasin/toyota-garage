@@ -39,6 +39,9 @@ jobs:
       - name: Check the Python compiles
         run: python -m compileall -q toyota_manuals
 
+      - name: Run the tests
+        run: python -m unittest discover -s tests -v
+
       - name: Build the app folder
         run: |
           python make_icon.py

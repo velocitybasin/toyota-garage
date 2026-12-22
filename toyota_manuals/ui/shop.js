@@ -378,7 +378,7 @@ function jobTable(list) {
     const box = el("input", { type: "checkbox", class: "pick", checked: jobPicked.has(j.id) });
     box.addEventListener("click", (e) => e.stopPropagation());
     box.addEventListener("change", () => { box.checked ? jobPicked.add(j.id) : jobPicked.delete(j.id); drawJobBar(); });
-    return el("tr", { class: "click-row" + (jobPicked.has(j.id) ? " picked" : ""), onclick: () => openJob(j.id) },
+    return el("tr", { class: "click-row" + (jobPicked.has(j.id) ? " picked" : ""), tabindex: "0", onclick: () => openJob(j.id), onkeydown: (e) => openOnKey(e, j.id) },
       el("td", { class: "pick-col" }, box),
       el("td", {}, el("b", { text: j.name }), j.tasks_total ? el("div", { class: "muted small", text: j.tasks_done + "/" + j.tasks_total + " steps" }) : null),
       el("td", { class: "small", text: j.category || "" }),
@@ -403,6 +403,11 @@ $("jobs-export").addEventListener("click", async () => {
 $("jobs-filter").addEventListener("input", () => { jobOpen = null; renderJobs(); });
 $("jobs-sort").addEventListener("change", () => { jobsSortKey = ""; jobsSortDir = 1; renderJobs(); });
 
+function openOnKey(e, id) {
+  if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;   // not from a checkbox or button inside
+  e.preventDefault();
+  openJob(id);
+}
 function jobCard(j) {
   const pc = j.part_counts || {};
   const parts = (j.parts || []).length;
@@ -415,7 +420,7 @@ function jobCard(j) {
   const box = el("input", { type: "checkbox", class: "pick", title: "Select", checked: jobPicked.has(j.id) });
   box.addEventListener("click", (e) => e.stopPropagation());
   box.addEventListener("change", () => { box.checked ? jobPicked.add(j.id) : jobPicked.delete(j.id); drawJobBar(); });
-  return el("div", { class: "job-card" + (jobPicked.has(j.id) ? " picked" : ""), role: "button", tabindex: "0", onclick: () => openJob(j.id) },
+  return el("div", { class: "job-card" + (jobPicked.has(j.id) ? " picked" : ""), role: "button", tabindex: "0", onclick: () => openJob(j.id), onkeydown: (e) => openOnKey(e, j.id) },
     el("div", { class: "job-top" }, box, el("span", { class: "jc-name", text: j.name }), el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => { e.stopPropagation(); jobMenu(e.currentTarget, j); } }, svgIcon(ICONS.more))),
     el("div", { class: "muted small", text: [j.category, j.car_name || "No car", j.status === "done" && j.completed ? "done " + j.completed : "",
@@ -433,7 +438,7 @@ function jobMenu(btn, j) {
   popupMenu(btn, [
     ["Open", () => openJob(j.id)],
     j.status === "done" ? ["Reopen", async () => { await call("update_job", j.id, { status: "planned" }); renderJobs(); navCounts(); }]
-                        : ["Mark done", async () => { await call("update_job", j.id, { status: "done" }); renderJobs(); navCounts(); }],
+                        : ["Mark done", () => finishJobs([j], () => renderJobs())],
     "-",
     ["Delete…", () => deleteJobs([j.id])],
   ]);
@@ -454,9 +459,39 @@ function drawJobBar() {
   for (const c of document.querySelectorAll("#jobs-list .job-card")) c.classList.toggle("picked", !!c.querySelector(".pick:checked"));
 }
 $("jobs-bar-delete").addEventListener("click", () => deleteJobs([...jobPicked]));
-$("jobs-bar-done").addEventListener("click", async () => {
-  for (const id of jobPicked) await call("update_job", id, { status: "done" });
-  jobPicked.clear(); renderJobs(); navCounts();
+$("jobs-bar-done").addEventListener("click", () => finishJobs(jobs.filter((j) => jobPicked.has(j.id) && j.status !== "done"),
+  () => { jobPicked.clear(); renderJobs(); }));
+
+// Mark jobs done.  When they have parts that aren't marked installed yet, ask which ones were used first.
+let finishing = null;
+const loose = (j) => (j.parts || []).filter((p) => p.status !== "installed");
+async function finishJobs(list, after) {
+  if (!list.some((j) => loose(j).length)) return finishNow(list, {}, after);
+  finishing = { list, after };
+  $("fj-title").textContent = list.length > 1 ? "Finish " + list.length + " jobs" : list[0].status === "done" ? "Parts used" : "Finish job";
+  $("fj-save").textContent = list.every((j) => j.status === "done") ? "Save" : "Mark done";
+  $("fj-parts").replaceChildren(...list.filter((j) => loose(j).length).flatMap((j) => [
+    list.length > 1 ? el("h4", { text: j.name }) : null,
+    ...loose(j).map((p) => {
+      const here = p.status === "stock" || p.status === "received";
+      return el("label", { class: "check" }, el("input", { type: "checkbox", checked: here, "data-job": j.id, "data-part": p.id }),
+        document.createTextNode(" " + (p.name || p.num || "(no name)") + " × " + p.qty + (here ? "" : " (still marked " + PART_STATUS[p.status].toLowerCase() + ")")));
+    })]).filter(Boolean));
+  openModal("m-finish");
+  $("fj-save").focus();
+}
+async function finishNow(list, used, after) {
+  try { for (const j of list) await call("finish_job", j.id, used[j.id] || []); } catch (e) { toast(e.message); }
+  if (after) after();
+  navCounts();
+}
+$("fj-save").addEventListener("click", async () => {
+  if (!finishing) return;
+  const { list, after } = finishing, used = {};
+  finishing = null;
+  for (const b of document.querySelectorAll("#fj-parts input:checked")) (used[b.dataset.job] = used[b.dataset.job] || []).push(b.dataset.part);
+  closeModal("m-finish");
+  await finishNow(list, used, after);
 });
 $("jobs-bar-clear").addEventListener("click", () => { jobPicked.clear(); renderJobs(); });
 
@@ -480,7 +515,11 @@ async function openJob(id) {
   carSel.addEventListener("change", () => save(carSel.value ? { car: carSel.value } : { car: null, car_name: "" }).then(() => openJob(id)));
   const statusSel = el("select", { "aria-label": "Status" }, ...["planned", "in_progress", "done"].map((k) => el("option", { value: k, text: JOB_STATUS[k] })));
   statusSel.value = j.status === "waiting" ? "planned" : j.status;
-  statusSel.addEventListener("change", () => save({ status: statusSel.value }).then(() => openJob(id)));
+  statusSel.addEventListener("change", () => {
+    if (statusSel.value !== "done") { save({ status: statusSel.value }).then(() => openJob(id)); return; }
+    statusSel.value = j.status === "waiting" ? "planned" : j.status;      // until it's confirmed
+    finishJobs([j], () => openJob(id));
+  });
   const catSel = el("select", { "aria-label": "Category" });
   categorySelect(catSel, j.category);
   catSel.addEventListener("change", () => save({ category: catSel.value }));
@@ -499,6 +538,9 @@ async function openJob(id) {
         if (!confirmInline(page, "Delete this job? Its photos are deleted too.")) return;
         await call("delete_job", id); jobOpen = null; renderJobs(); navCounts(); } })));
   if (j.shown_status === "waiting") head.append(el("div", { class: "note-bar", text: "Waiting on parts: " + j.part_counts.ordered + " ordered. It moves on when you mark them received." }));
+  const unused = j.status === "done" ? (j.parts || []).filter((p) => p.status === "stock" || p.status === "received").length : 0;
+  if (unused) head.append(el("div", { class: "note-bar" }, document.createTextNode(unused + " part" + (unused > 1 ? "s" : "") + " of this finished job "
+    + (unused > 1 ? "are" : "is") + " still counted in your inventory. "), el("button", { class: "linkish", text: unused > 1 ? "Were they used?" : "Was it used?", onclick: () => finishJobs([j], () => openJob(id)) })));
 
   // checklist
   const list = j.checklist || [];
@@ -867,8 +909,25 @@ $("close-quit").addEventListener("click", () => { closeModal("m-close"); call("c
 $("close-tray").addEventListener("click", () => { closeModal("m-close"); call("close_choice", "tray"); });
 
 async function loadDataInfo() {
-  try { const d = await call("data_info"); $("s-datadir").textContent = d.folder + (d.portable ? " (portable)" : ""); } catch (e) { /* ignore */ }
+  try { const d = await call("data_info"); $("s-datadir").textContent = d.folder + (d.portable ? " (portable)" : "");
+    $("s-lastcopy").textContent = d.last_copy ? " (newest: " + d.last_copy + ")" : ""; } catch (e) { /* ignore */ }
 }
+const DATA_NAMES = { "settings.json": "settings", "garage.json": "garage", "userdata.json": "jobs, parts, bookmarks and notes" };
+async function showDataIssues() {
+  let d;
+  try { d = await call("data_info"); } catch (e) { return; }
+  if (!d.issues || !d.issues.length) return;
+  const lost = d.issues.some((i) => !i.restored_from);
+  $("data-alert").classList.toggle("danger", lost); $("data-alert").classList.toggle("warn", !lost);
+  $("data-alert-title").textContent = lost ? "Some of your data couldn't be read." : "Your data was recovered.";
+  $("data-alert-text").textContent = d.issues.map((i) => "Your " + (DATA_NAMES[i.file] || i.file) + (i.kept_as ? " file was damaged" : " file was missing")
+    + (i.restored_from ? ", so the copy from " + i.restored_from + " was put back. Changes made after that copy may be missing."
+                       : " and there's no daily copy to put back. If you have a backup, restore it in Settings.")
+    + (i.kept_as ? " The damaged file was kept as \u201c" + i.kept_as + "\u201d." : "")).join(" ");
+  $("data-alert").hidden = false;
+}
+$("data-alert-open").addEventListener("click", () => call("open_data_folder").catch((e) => toast(e.message)));
+$("data-alert-close").addEventListener("click", () => { $("data-alert").hidden = true; });
 $("s-data-open").addEventListener("click", () => call("open_data_folder").catch((e) => toast(e.message)));
 $("s-backup").addEventListener("click", async () => {
   try { const p = await call("backup_data"); if (p) toast("Backup saved: " + p, 7000); } catch (e) { toast(e.message, 8000); }
@@ -928,7 +987,15 @@ function showUpdate(r) {
   }
   const dot = document.querySelector('[data-view=settings] .count');
   if (dot) dot.textContent = r.newer ? "New" : "";
+  $("update-bar").hidden = !r.newer || localStorage.getItem("updateDismissed") === r.latest;
+  if (r.newer) $("update-bar-title").textContent = "Toyota Garage " + r.latest + " is available.";
 }
+$("update-bar-install").addEventListener("click", () => { show("settings"); $("u-install").click(); });
+$("update-bar-notes").addEventListener("click", () => { show("settings"); $("u-new").scrollIntoView({ block: "center" }); });
+$("update-bar-close").addEventListener("click", () => {      // for this version; Settings keeps its "New"
+  if (updateFound) localStorage.setItem("updateDismissed", updateFound.latest);
+  $("update-bar").hidden = true;
+});
 $("u-token-save").addEventListener("click", async () => {
   const t = $("u-token").value.trim();
   $("u-status").textContent = t ? "Checking the token…" : "";
@@ -940,6 +1007,7 @@ $("u-check").addEventListener("click", async () => {
   try { showUpdate(await call("check_update")); } catch (e) { $("u-status").textContent = e.message; }
 });
 $("u-install").addEventListener("click", async () => {
+  if ((status.current || (status.queue || []).length) && !window.confirm("A download is running. Installing the update stops it; it carries on from where it was when you resume it. Install now?")) return;
   $("u-install").disabled = true;
   $("u-status").textContent = "Backing up and downloading…";
   try {
@@ -947,9 +1015,13 @@ $("u-install").addEventListener("click", async () => {
     $("u-status").textContent = r.installed ? "Restarting into version " + r.info.latest + "…" : "You already have the latest version.";
   } catch (e) { $("u-status").textContent = e.message; $("u-install").disabled = false; }
 });
-// a quiet check when the app starts
-setTimeout(async () => {
-  const u = await loadUpdateInfo();
-  if (!u) return;
-  try { const r = await call("check_update"); if (r.newer) { showUpdate(r); toast("Toyota Garage " + r.latest + " is available. See Settings.", 7000); } } catch (e) { /* offline */ }
-}, 4000);
+// a quiet check when the app starts, then once a day while it stays open.  The clock is looked at every
+// hour, so a PC that was asleep checks soon after it wakes; when GitHub can't be reached it tries again then.
+const DAY = 24 * 3600 * 1000;
+let updateChecked = 0;
+async function quietUpdateCheck() {
+  if (Date.now() - updateChecked < DAY) return;
+  try { const r = await call("check_update"); updateChecked = Date.now(); if (r.newer) showUpdate(r); } catch (e) { /* offline */ }
+}
+setTimeout(async () => { await loadUpdateInfo(); quietUpdateCheck(); }, 4000);
+setInterval(quietUpdateCheck, 3600 * 1000);

@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 
+from . import datafile
 from . import settings as settings_mod
 
 RECENT_MAX = 60
@@ -29,18 +30,11 @@ class UserData:
         self.photos = os.path.join(self.dir, "photos")
         self.lock = threading.RLock()
         self.data = {"favorites": [], "recent": [], "jobs": [], "notes": {}}
-        try:
-            with open(self.path, encoding="utf-8") as fh:
-                self.data.update(json.load(fh))
-        except (OSError, ValueError):
-            pass
+        self.data.update(datafile.load(self.path) or {})
 
     def save(self):
         with self.lock:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(self.data, fh, indent=1)
-            os.replace(tmp, self.path)
+            datafile.save(self.path, self.data)
 
     @staticmethod
     def _page(car, car_name, page, title, manual=""):
@@ -261,6 +255,20 @@ class UserData:
             j["updated"] = time.time()
             self.save()
             return part
+
+    def finish_job(self, job_id, used):
+        """Mark a job done.  used: ids of its parts that went into the car; they come out of the inventory.
+        Parts on hand that weren't used are free for other jobs again"""
+        with self.lock:
+            j = self.job(job_id)
+            if not j:
+                return None
+            for p in j.get("parts", []):
+                if p["id"] in (used or []) and p.get("status") != "installed":
+                    self.set_job_part(job_id, p["id"], {"status": "installed"})
+            if self.job_view(j)["status"] != "done":
+                self.update_job(job_id, status="done")
+            return j
 
     def remove_job_part(self, job_id, part_id):
         with self.lock:
