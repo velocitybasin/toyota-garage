@@ -705,27 +705,27 @@ class Core:
                     "<circle cx='38' cy='47' r='9'/><circle cx='116' cy='47' r='9'/></svg></div>")
         shared = ""
         return """<!DOCTYPE html><html><head><meta charset='utf-8'><title>%(title)s</title><style>
-:root{--bg:#f3f4f6;--card:#fff;--ink:#1f2328;--muted:#6b7280;--line:#e5e7eb;--red:#d10a2c;--hover:#f9fafb;--art:#e9ebee;--sil:#a3a9b3}
-@media (prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1d2024;--ink:#e8eaed;--muted:#9aa0a8;--line:#2c3037;--hover:#23262b;--art:#262a30;--sil:#5b616b}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}
+:root{--bg:#f3f4f6;--card:#fff;--ink:#1f2328;--muted:#535a66;--line:#e5e7eb;--red:#d10a2c;--hover:#f9fafb;--art:#e9ebee;--sil:#a3a9b3}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1d2024;--ink:#e8eaed;--muted:#adb3bb;--line:#2c3037;--hover:#23262b;--art:#262a30;--sil:#5b616b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:24px 28px 40px}
 .hero{display:flex;gap:22px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:22px}
 .art{width:220px;height:110px;border-radius:10px;background:var(--art);flex:none;display:flex;align-items:flex-end;justify-content:center;background-size:cover;background-position:center}
 .art svg{width:170px;height:72px;fill:var(--sil)}.art svg circle{fill:var(--muted);stroke:var(--sil);stroke-width:3}
-.year{font-size:13px;font-weight:600;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
+.year{font-size:14px;font-weight:600;color:var(--red);letter-spacing:.06em;text-transform:uppercase}
 h1{font-size:26px;margin:2px 0 6px;line-height:1.15}.facts{color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px;font-weight:600}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px;font-weight:600}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .card{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 14px;color:var(--ink);text-decoration:none;transition:border-color .12s,transform .12s}
 .card:hover{border-color:var(--red);transform:translateY(-1px)}
 .card svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--red);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
-.card b{display:block;font-weight:600}.card small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.card b{display:block;font-weight:600}.card small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
 section{margin-bottom:20px}ul{list-style:none;margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 16px}li{padding:6px 0;border-top:1px solid var(--line)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
 li button{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}li button:hover{color:var(--red)}li button:disabled{color:inherit;cursor:default}
 aside{min-width:0}li{overflow-wrap:anywhere}
-li a{color:var(--ink);text-decoration:none;font-weight:500}li a:hover{color:var(--red)}li small{display:block;color:var(--muted);font-size:12px}
-.tips li{color:var(--muted)}.quiet{display:inline-block;margin-top:16px;color:var(--muted);font-size:13px}.quiet:hover{color:var(--red)}
+li a{color:var(--ink);text-decoration:none;font-weight:500}li a:hover{color:var(--red)}li small{display:block;color:var(--muted);font-size:13px}
+.tips li{color:var(--muted)}.quiet{display:inline-block;margin-top:16px;color:var(--muted);font-size:14px}.quiet:hover{color:var(--red)}
 .muted{color:var(--muted)}@media (max-width:860px){.cols{grid-template-columns:1fr}.art{width:150px;height:80px}}
 </style></head><body><div class='wrap'>
 <div class='hero'>%(art)s<div><div class='year'>%(year)s</div><h1>%(name)s</h1><div class='facts'>%(facts)s</div></div></div>

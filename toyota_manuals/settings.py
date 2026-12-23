@@ -178,6 +178,7 @@ DEFAULTS = {
     "logged_in_at": None,           # when the app last logged in to TIS
     "session_hours": 5,             # how long TIS keeps a login (about 5 hours, per tis-clone)
     "theme": "system",              # system, light or dark
+    "text_size": "normal",          # normal, large or larger: the app's own text
     "parts_lookup_url": "https://autoparts.keatingtoyota.com/search?search_query={part}",
     "garage_view": "grid",
 }

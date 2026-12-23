@@ -445,8 +445,9 @@ function jobCard(j) {
   box.addEventListener("click", (e) => e.stopPropagation());
   box.addEventListener("change", () => { box.checked ? jobPicked.add(j.id) : jobPicked.delete(j.id); drawJobBar(); });
   return el("div", { class: "job-card" + (jobPicked.has(j.id) ? " picked" : ""), role: "button", tabindex: "0", onclick: () => openJob(j.id), onkeydown: (e) => openOnKey(e, j.id) },
-    el("div", { class: "job-top" }, box, el("span", { class: "jc-name", text: j.name }), el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] }),
+    el("div", { class: "job-top" }, box, el("span", { class: "jc-name", text: j.name }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => { e.stopPropagation(); jobMenu(e.currentTarget, j); } }, svgIcon(ICONS.more))),
+    el("div", {}, el("span", { class: "status-pill " + j.shown_status, text: JOB_STATUS[j.shown_status] })),
     el("div", { class: "muted small", text: [j.category, j.car_name || "No car", j.status === "done" && j.completed ? "done " + j.completed : "",
       j.mileage ? Number(String(j.mileage).replace(/,/g, "")).toLocaleString() + " mi" : ""].filter(Boolean).join(" · ") }),
     el("div", { class: "progress-row" }, el("div", { class: "mini-bar" }, el("div", { style: "width:" + pct + "%" })),
@@ -628,14 +629,14 @@ async function openJob(id) {
       el("td", {}, el("button", { class: "part-link", title: p.inv ? "Show in Parts" : "Add to your inventory", text: p.name || "(no name)",
         onclick: () => openInvPart(p, j) }), partNum(p.num)),
       el("td", { class: "num", text: "× " + p.qty }),
-      el("td", {}, st, el("div", { class: "muted small", text: p.status === "ordered" && p.ordered_on ? "ordered " + p.ordered_on : stock })),
+      el("td", {}, st, el("div", { class: "muted small", text: p.status === "ordered" && p.ordered_on ? "ordered " + p.ordered_on.replace(/-/g, "\u2011") : stock })),
       el("td", { class: "num" }, el("div", { text: money(p.price) }), p.cost ? el("div", { class: "muted small", text: "paid " + money(p.cost) }) : null),
-      el("td", { class: "row-actions" },
+      el("td", { class: "row-actions jp-actions" },
         p.num || p.link ? el("button", { class: "btn ghost small", text: "Look up", onclick: () => (p.link ? call("open_url", p.link) : call("lookup_part", p.num)).catch((e) => toast(e.message)) }) : null,
         el("button", { class: "btn ghost small", text: "Edit", onclick: () => editJobPart(id, p) }),
         el("button", { class: "icon-btn", title: "Remove from job", text: "✕", onclick: () => removeFrom("Part removed from the job.", "remove_job_part", id, p.id) })));
   });
-  const partsTable = partRows.length ? el("table", { class: "table" },
+  const partsTable = partRows.length ? el("table", { class: "table job-parts" },
     el("thead", {}, el("tr", {}, el("th", { text: "Part" }), el("th", { class: "num", text: "Qty" }), el("th", { text: "Status" }), el("th", { class: "num", text: "Dealer price" }), el("th", {}))),
     el("tbody", {}, ...partRows)) : el("div", { class: "muted small", text: "No parts yet. Parts you have in your inventory are held for this job; anything short goes to Parts › To order." });
 

@@ -770,6 +770,17 @@ async function loadSettings() {
     : "To make PDFs of whole manuals, install the free wkhtmltopdf (Windows 64-bit installer from wkhtmltopdf.org). Printing or saving single pages works without it.";
   markTheme(s.theme);
 }
+function showTextSize(size) {
+  applyTextSize(size);
+  try { localStorage.setItem("textSize", size || "normal"); } catch (e) { /* full */ }       // for the next start's first moment
+  for (const b of document.querySelectorAll("[data-text-size]")) b.classList.toggle("active", b.dataset.textSize === (size || "normal"));
+  for (const t of tabs) t.frame.contentWindow.postMessage({ textSize: size }, "*");
+}
+applyTextSize(localStorage.getItem("textSize"));
+for (const b of document.querySelectorAll("[data-text-size]")) b.addEventListener("click", () => {
+  showTextSize(b.dataset.textSize);
+  saveSetting({ text_size: b.dataset.textSize }, "Text size saved.");
+});
 function markTheme(t) { for (const b of document.querySelectorAll("[data-theme-choice]")) b.classList.toggle("active", b.dataset.themeChoice === t); }
 for (const b of document.querySelectorAll("[data-theme-choice]")) b.addEventListener("click", async () => {
   applyTheme(b.dataset.themeChoice);
@@ -816,7 +827,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 whenApi(async () => {
   const carsNow = loadCars();
-  try { const s = await call("settings"); manualsInWindow = !!s.manuals_in_window; applyTheme(s.theme); } catch (e) { applyTheme("system"); }
+  try { const s = await call("settings"); manualsInWindow = !!s.manuals_in_window; applyTheme(s.theme); showTextSize(s.text_size); } catch (e) { applyTheme("system"); }
   showDataIssues();
   renderLogin();
   await carsNow;

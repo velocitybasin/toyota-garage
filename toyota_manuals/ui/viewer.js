@@ -95,10 +95,10 @@ const SHOP_CSS = "html { filter: invert(.9) hue-rotate(180deg); background: #fff
 // section of the manual.
 const NAV_CSS = `
   body { font: 13.5px/1.4 "Segoe UI", system-ui, sans-serif; background: #f6f7f9; color: #1d2330; margin: 0; }
-  body > a.nav-link[target=_top] { display: inline-block; padding: 10px 14px 4px; color: #5b6475; font-size: 12.5px; text-decoration: none; }
+  body > a.nav-link[target=_top] { display: inline-block; padding: 10px 14px 4px; color: #5b6475; font-size: 14px; text-decoration: none; }
   body > a.nav-link[target=_top]:hover { color: #c8102e; }
   #tis-search { padding: 6px 12px 10px !important; position: sticky; top: 0; background: #f6f7f9; z-index: 2; border-bottom: 1px solid #e3e6eb; }
-  #tis-search input { border-radius: 8px; border: 1px solid #cfd4dc; padding: 6px 10px; font-size: 13px; }
+  #tis-search input { border-radius: 8px; border: 1px solid #cfd4dc; padding: 6px 10px; font-size: 14px; }
   #tis-menu { padding: 6px 6px 30px; }
   #tis-menu > ul > b { display: block; font-size: 15px; font-weight: 650; padding: 6px 8px 10px; }
   #tis-menu ul { padding-left: 0; margin: 0; list-style: none; }
@@ -115,10 +115,10 @@ const NAV_CSS = `
   #tis-menu a.nav-link.tm-here { background: #fde8eb; color: #c8102e; font-weight: 600; }
   #tis-search-results { padding: 0 8px; }
   #tm-tools { display: flex; gap: 6px; align-items: center; padding: 8px 12px 2px; }
-  #tm-filter { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 5px 9px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; }
-  #tm-tools button { font: inherit; font-size: 12px; border: 1px solid #cfd4dc; background: #fff; color: #3b4352; border-radius: 7px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  #tm-filter { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 9px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; }
+  #tm-tools button { font: inherit; font-size: 13px; border: 1px solid #cfd4dc; background: #fff; color: #3b4352; border-radius: 7px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
   #tm-tools button:hover { border-color: #c8102e; color: #c8102e; }
-  #tm-none { padding: 6px 14px; color: #7a8394; font-size: 12.5px; }
+  #tm-none { padding: 6px 14px; color: #7a8394; font-size: 14px; }
   .tm-hide { display: none !important; }
   #tis-menu a.nav-link[data-toggle] svg.tm-ico { width: 17px; height: 17px; flex: none; margin: 0 2px 0 0; fill: none; stroke: #c8102e;
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -128,14 +128,14 @@ const START_CSS = `
   body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #f2f3f5; color: #1d2330; margin: 0; }
   .tm-start { max-width: 980px; margin: 0 auto; padding: 26px 26px 40px; }
   .tm-start h1 { font-size: 21px; margin: 0 0 4px; font-weight: 650; }
-  .tm-start p { color: #5b6475; margin: 0 0 18px; font-size: 13px; }
+  .tm-start p { color: #5b6475; margin: 0 0 18px; font-size: 14px; }
   .tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
   .tm-card { display: flex; gap: 12px; align-items: center; text-align: left; font: inherit; background: #fff; border: 1px solid #e3e6eb;
     border-radius: 12px; padding: 14px; cursor: pointer; box-shadow: 0 1px 2px rgba(20,30,50,.05); color: inherit; }
   .tm-card:hover { border-color: #c8102e; box-shadow: 0 2px 8px rgba(200,16,46,.12); }
   .tm-card svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #c8102e; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .tm-card b { display: block; font-weight: 600; }
-  .tm-card span { color: #7a8394; font-size: 12px; }
+  .tm-card span { color: #7a8394; font-size: 13px; }
 `;
 const SECTION_ICONS = [
   [/engine|hybrid|fuel|emission|cooling|lubric|intake|exhaust|ignition|starting|charging/i, "M4 10h3l2-3h6l2 3h3v7h-3l-2 2H9l-2-2H4zM9 7V5h6v2"],
@@ -504,7 +504,7 @@ $("v-q").addEventListener("focus", () => { if ($("v-results").childElementCount)
 // ---- start ---------------------------------------------------------------------------------------------
 
 whenApi(async () => {
-  try { applyTheme((await call("settings")).theme); } catch (e) { applyTheme("system"); }
+  try { const s = await call("settings"); applyTheme(s.theme); applyTextSize(s.text_size); } catch (e) { applyTheme("system"); }
   applyView();
   frame.addEventListener("load", () => { decorate(); track(); });
   goTo(params.get("page") || "");
@@ -522,6 +522,7 @@ window.addEventListener("message", (e) => {
 });
 if (inTab) window.addEventListener("message", (e) => {
   if (e.source !== window.parent || !e.data) return;
+  if (e.data.textSize) applyTextSize(e.data.textSize);
   if (e.data.goTo) goTo(String(e.data.goTo));
   if (e.data.where) window.parent.postMessage({ here: current.page || "" }, "*");
 });

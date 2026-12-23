@@ -81,6 +81,10 @@ function snippet(text) {
 }
 
 let themeChoice = "system";
+const TEXT_SIZES = { normal: 1, large: 1.12, larger: 1.25 };
+function applyTextSize(size) {
+  document.documentElement.style.setProperty("--ts", TEXT_SIZES[size] || 1);
+}
 function applyTheme(choice) {
   themeChoice = choice || themeChoice;
   const dark = themeChoice === "dark" || (themeChoice === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);

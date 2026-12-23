@@ -142,7 +142,7 @@ class Api:
         s = self._core.settings
         from . import pdfs, VERSION
         return {"library_dir": s["library_dir"], "wait": s["wait"], "close_to_tray": s["close_to_tray"],
-                "username": s["username"], "remember_password": s["remember_password"], "theme": s["theme"],
+                "username": s["username"], "remember_password": s["remember_password"], "theme": s["theme"], "text_size": s["text_size"],
                 "session_hours": s["session_hours"], "linked_folders": s["linked_folders"], "version": VERSION,
                 "wkhtmltopdf": pdfs.find_wkhtmltopdf(), "parts_lookup_url": s["parts_lookup_url"],
                 "garage_view": s["garage_view"], "manuals_in_window": s["manuals_in_window"]}
@@ -155,6 +155,8 @@ class Api:
             keep["wait"] = max(0.5, float(values["wait"]))
         if values.get("session_hours"):
             keep["session_hours"] = min(24.0, max(1.0, float(values["session_hours"])))
+        if values.get("text_size") in ("normal", "large", "larger"):
+            keep["text_size"] = values["text_size"]
         if values.get("theme") in ("system", "light", "dark"):
             keep["theme"] = values["theme"]
         if "close_to_tray" in values:
