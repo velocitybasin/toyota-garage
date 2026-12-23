@@ -61,6 +61,13 @@ class UserData:
             self.save()
             return True
 
+    def also_undo(self, token, fn):
+        """Undoing `token` runs fn too"""
+        with self.lock:
+            if self._undo and self._undo[0] == token:
+                first = self._undo[1]
+                self._undo = (token, lambda: (first(), fn()), self._undo[2])
+
     def forget_undo(self):
         with self.lock:
             if self._undo:
@@ -300,16 +307,21 @@ class UserData:
             self.save()
             return part
 
-    def finish_jobs(self, used):
+    def finish_jobs(self, used, details=None):
         """Mark jobs done.  used: {job id: ids of its parts that went into the car}; those come out of the
-        inventory.  Parts on hand that weren't used are free for other jobs again.  Returns an undo token"""
+        inventory.  Parts on hand that weren't used are free for other jobs again.  details: {job id: {"completed", "mileage"}}.
+        Returns an undo token"""
         with self.lock:
             before, taken = [], []
             for job_id, part_ids in used.items():
                 j = self.job(job_id)
                 if not j:
                     continue
-                before.append((j, {k: j.get(k) for k in ("status", "done", "completed")}))
+                before.append((j, {k: j.get(k) for k in ("status", "done", "completed", "mileage")}))
+                j["parts_asked"] = True         # which parts were used is known: those installed (history.py)
+                for k, v in ((details or {}).get(job_id) or {}).items():
+                    if k in ("completed", "mileage") and str(v or "").strip():
+                        j[k] = str(v).strip()[:20]
                 for p in j.get("parts", []):
                     if p["id"] in (part_ids or []) and p.get("status") != "installed":
                         inv = self.inv_item(p.get("inv")) if p.get("inv") else None
@@ -401,6 +413,58 @@ class UserData:
             self.save()
             return self._undoable(lambda: self._put_back(self.data["jobs"], removed),
                                   [n for _, j in removed for n in j.get("photos", [])])
+
+    # ---- services logged by hand (history.py) ----
+    def services(self):
+        return self.data.setdefault("services", [])
+
+    def service(self, service_id):
+        return next((s for s in self.services() if s["id"] == service_id), None)
+
+    def save_service(self, values, service_id=None):
+        from .history import FIELDS
+        with self.lock:
+            s = self.service(service_id) if service_id else None
+            if s is None:
+                s = {"id": uuid.uuid4().hex[:10], "photos": [], "created": time.time()}
+                self.services().append(s)
+            for k in FIELDS:
+                if k in values:
+                    s[k] = str(values[k] if values[k] is not None else "").strip()[:4000]
+            self.save()
+            return s
+
+    def delete_service(self, service_id):
+        """Returns an undo token"""
+        with self.lock:
+            removed = [(i, s) for i, s in enumerate(self.services()) if s["id"] == service_id]
+            self.data["services"] = [s for s in self.services() if s["id"] != service_id]
+            self.save()
+            return self._undoable(lambda: self._put_back(self.services(), removed),
+                                  [n for _, s in removed for n in s.get("photos", [])])
+
+    def add_service_photo(self, service_id, src):
+        s = self.service(service_id)
+        if s is None:
+            return None
+        name = uuid.uuid4().hex[:12] + os.path.splitext(src)[1].lower()
+        os.makedirs(self.photos, exist_ok=True)
+        shutil.copyfile(src, os.path.join(self.photos, name))
+        with self.lock:
+            s.setdefault("photos", []).append(name)
+            self.save()
+        return name
+
+    def remove_service_photo(self, service_id, name):
+        """Returns an undo token"""
+        with self.lock:
+            s = self.service(service_id)
+            if not s or name not in s.get("photos", []):
+                return None
+            removed = [(s["photos"].index(name), name)]
+            s["photos"].remove(name)
+            self.save()
+            return self._undoable(lambda: self._put_back(s["photos"], removed), [name])
 
     def pin(self, job_id, car, car_name, page, title, manual=""):
         with self.lock:

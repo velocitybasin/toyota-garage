@@ -12,7 +12,7 @@ import webbrowser
 
 import webview
 
-from . import core as core_mod, library, login
+from . import core as core_mod, history, library, login
 from . import settings as settings_mod
 from .userdata import norm_part
 
@@ -568,8 +568,116 @@ class Api:
         return self._core.userdata.delete_jobs(job_ids or [])
 
     @result
-    def finish_jobs(self, used):
-        return self._core.userdata.finish_jobs(used or {})
+    def finish_jobs(self, used, details=None):
+        ud = self._core.userdata
+        details = {k: v for k, v in (details or {}).items() if isinstance(v, dict)}
+        for v in details.values():
+            self._check_date(v.get("completed"))
+        token = ud.finish_jobs(used or {}, details)
+        for job_id, v in details.items():
+            j = ud.job(job_id)
+            back = self._drove(j.get("car"), v.get("mileage")) if j else None
+            if back:
+                ud.also_undo(token, back)
+        return token
+
+    @staticmethod
+    def _check_date(text):
+        if text and not re.match(r"^\d{4}-\d\d-\d\d$", str(text)):
+            raise login.LoginError("Pick the date from the calendar, or type it as 2026-05-31.")
+
+    def _drove(self, car_id, mileage):
+        """The car has at least these miles: keep its mileage up to date.  Returns what undoes it, or None"""
+        g = self._core.garage.get(car_id) if car_id else None
+        n = history.miles(mileage)
+        if not g or n <= history.miles(g.get("mileage")):
+            return None
+        was = g.get("mileage", "")
+        self._core.garage.update(g["id"], {"mileage": str(n)})
+        return lambda: self._core.garage.update(g["id"], {"mileage": was})
+
+    # ---- service history (history.py) ----
+    def _history(self, gid=None):
+        self._garage()
+        ud = self._core.userdata
+        out = []
+        for j in ud.jobs():
+            v = self._job_out(j)
+            if v["status"] == "done" and (not gid or v.get("gid") == gid):
+                out.append(history.from_job(v))
+        for s in ud.services():
+            g = self._core.garage.get(s.get("car")) if s.get("car") else None
+            if not gid or (g and g["id"] == gid):
+                out.append(history.from_service(s, g["id"] if g else "", g["name"] if g else s.get("car_name", "")))
+        return history.newest_first(out)
+
+    @result
+    def history(self, gid=None):
+        return self._history(gid)
+
+    @result
+    def service(self, service_id):
+        s = self._core.userdata.service(service_id)
+        if s is None:
+            raise login.LoginError("That service isn't in the history any more.")
+        ud = self._core.userdata
+        g = self._core.garage.get(s.get("car")) if s.get("car") else None
+        return dict(s, gid=g["id"] if g else "", photo_urls=[{"name": p, "url": ud.job_photo_data(p)} for p in s.get("photos", [])])
+
+    @result
+    def save_service(self, values, service_id=None):
+        values = dict(values or {})
+        g = self._gcar(values.get("car"))
+        values["car"], values["car_name"] = g["id"], g.get("name", "")
+        if not str(values.get("name") or "").strip():
+            raise login.LoginError("Type what was done.")
+        if not values.get("date"):
+            raise login.LoginError("Pick the date it was done.")
+        self._check_date(values["date"])
+        s = self._core.userdata.save_service(values, service_id or None)
+        self._drove(g["id"], values.get("mileage"))
+        return s["id"]
+
+    @result
+    def delete_service(self, service_id):
+        return self._core.userdata.delete_service(service_id)
+
+    @result
+    def add_service_photo(self, service_id):
+        kind = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        picked = self._window.create_file_dialog(kind, allow_multiple=True,
+                                                 file_types=("Pictures (*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif)",))
+        for p in picked or []:
+            self._core.userdata.add_service_photo(service_id, p)
+        return len(picked or [])
+
+    @result
+    def remove_service_photo(self, service_id, name):
+        return self._core.userdata.remove_service_photo(service_id, name)
+
+    @result
+    def export_history(self, gid, how):
+        """how: "csv" asks where to save a spreadsheet; "print" opens a page to print or save as a PDF"""
+        lines = self._history(gid)
+        g = self._core.garage.get(gid) if gid else None
+        name = "%s service history" % (g["name"] if g else "Garage")
+        if how == "csv":
+            kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+            picked = self._window.create_file_dialog(kind, save_filename=re.sub(r'[\\/:*?"<>|]', "", name) + ".csv",
+                                                     file_types=("CSV (*.csv)",))
+            if not picked:
+                return None
+            path = picked[0] if isinstance(picked, (list, tuple)) else picked
+            history.export_csv(path, lines)
+            return path
+        facts = [" ".join(x for x in (g.get("year"), (g.get("make") or "").title(), g.get("model")) if x),
+                 g.get("vin") and "VIN " + g["vin"],
+                 history.miles(g.get("mileage")) and "{:,} mi".format(history.miles(g["mileage"]))] if g else []
+        path = os.path.join(settings_mod.app_dir(), "service history.html")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(history.page(name, [f for f in facts if f] + [time.strftime("Printed %Y-%m-%d")], lines, not g))
+        self.open_folder.__wrapped__(self, path)
+        return path
 
     @result
     def reopen_job(self, job_id):

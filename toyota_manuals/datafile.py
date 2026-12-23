@@ -21,7 +21,7 @@ DAILY_RE = re.compile(r"^\d{4}-\d\d-\d\d\.zip$")
 SHAPES = {
     "settings.json": {},
     "garage.json": {"cars": list},
-    "userdata.json": {"jobs": list, "favorites": list, "recent": list, "notes": dict, "inventory": list},
+    "userdata.json": {"jobs": list, "favorites": list, "recent": list, "notes": dict, "inventory": list, "services": list},
 }
 
 issues = []         # what was recovered at this start, for the window: {"file", "kept_as", "restored_from"}

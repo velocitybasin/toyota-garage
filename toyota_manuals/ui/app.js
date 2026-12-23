@@ -18,6 +18,7 @@ function show(v) {
   if (v === "saved") renderSaved();
   if (v === "jobs") { jobOpen = null; renderJobs(); }
   if (v === "recent") renderRecent();
+  if (v === "history") renderHistory();
   if (v === "parts") renderParts();
   if (v === "settings") loadSettings();
   if (v === "search") { fillCarFilter(); setTimeout(() => $("q").focus(), 50); }
@@ -25,6 +26,7 @@ function show(v) {
 }
 for (const b of document.querySelectorAll(".nav-item")) b.addEventListener("click", () => {
   if (b.dataset.view === "jobs") jobsCar = "";        // from the menu: every car's jobs
+  if (b.dataset.view === "history") historyCar = "";
   show(b.dataset.view);
 });
 

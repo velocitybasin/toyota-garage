@@ -189,7 +189,7 @@ function carMenu(btn, c) {
   } else {
     items.push(["Get manuals…", () => getManuals(c)]);
   }
-  items.push("-", ["New job for this car", () => newJob(c)], ["Rename…", () => renameCar(c)],
+  items.push("-", ["New job for this car", () => newJob(c)], ["Service history", () => openHistory(c)], ["Rename…", () => renameCar(c)],
     ["Add another car like this…", () => addSameCar(c)], ["Remove from the garage…", () => removeCar(c)]);
   popupMenu(btn, items);
 }
@@ -353,7 +353,7 @@ async function renderJobs() {
   const ofCar = jobs.filter((j) => !jobsCar || jobCar(j) === jobsCar);
   const counts = { open: 0, planned: 0, waiting: 0, in_progress: 0, done: 0 };
   for (const j of ofCar) { counts[j.shown_status] = (counts[j.shown_status] || 0) + 1; if (j.status !== "done") counts.open++; }
-  const tabs = [["open", "Open"], ["planned", "Planned"], ["waiting", "Waiting on parts"], ["in_progress", "In progress"], ["done", "Done (history)"], ["all", "All"]];
+  const tabs = [["open", "Open"], ["planned", "Planned"], ["waiting", "Waiting on parts"], ["in_progress", "In progress"], ["done", "Done"], ["all", "All"]];
   $("jobs-tabs").replaceChildren(...tabs.map(([k, label]) => el("button", { class: "chip" + (jobsTab === k ? " active" : ""),
     text: label + (k === "all" ? "" : " · " + (counts[k] || 0)), onclick: () => { jobsTab = k; renderJobs(); } })));
   const q = $("jobs-filter").value.trim().toLowerCase();
@@ -480,7 +480,8 @@ function undoToast(text, token, after) {
     after(); navCounts();
   }] : null);
 }
-const again = (id) => () => { if (view === "jobs" && (!id || jobOpen === id)) renderJobs(); };   // unless you went elsewhere
+const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const again = (id) => () => { if (view === "history") renderHistory(); else if (view === "jobs" && (!id || jobOpen === id)) renderJobs(); };   // unless you went elsewhere
 async function reopenJob(j) {
   try { undoToast("\u201c" + j.name + "\u201d is in progress again.", await call("reopen_job", j.id), again()); } catch (e) { toast(e.message); }
   renderJobs(); navCounts();
@@ -522,7 +523,17 @@ $("jobs-bar-done").addEventListener("click", () => finishJobs(jobs.filter((j) =>
 let finishing = null;
 const loose = (j) => (j.parts || []).filter((p) => p.status !== "installed");
 async function finishJobs(list, after) {
-  if (!list.some((j) => loose(j).length)) return finishNow(list, {}, after);
+  const parts = list.some((j) => loose(j).length);
+  const one = list.length === 1 && list[0].status !== "done" ? list[0] : null;        // its date and mileage
+  if (!parts && !one) return finishNow(list, {}, after);
+  $("fj-when").hidden = !one;
+  $("fj-used").hidden = !parts;
+  if (one) {
+    const c = cars.find((x) => x.gid === one.gid);
+    $("fj-date").value = today();
+    $("fj-miles").value = one.mileage || "";
+    $("fj-miles").placeholder = c && c.mileage ? "Last known: " + Number(String(c.mileage).replace(/[^0-9]/g, "")).toLocaleString() : "Optional";
+  }
   finishing = { list, after };
   $("fj-title").textContent = list.length > 1 ? "Finish " + list.length + " jobs" : list[0].status === "done" ? "Parts used" : "Finish job";
   $("fj-save").textContent = list.every((j) => j.status === "done") ? "Save" : "Mark done";
@@ -534,13 +545,14 @@ async function finishJobs(list, after) {
         document.createTextNode(" " + (p.name || p.num || "(no name)") + " × " + p.qty + (here ? "" : " (still marked " + PART_STATUS[p.status].toLowerCase() + ")")));
     })]).filter(Boolean));
   openModal("m-finish");
-  $("fj-save").focus();
+  (one ? $("fj-miles") : $("fj-save")).focus();
 }
-async function finishNow(list, used, after) {
+async function finishNow(list, used, after, details) {
   const were = list.every((j) => j.status === "done");
   try {
-    const token = await call("finish_jobs", Object.fromEntries(list.map((j) => [j.id, used[j.id] || []])));
+    const token = await call("finish_jobs", Object.fromEntries(list.map((j) => [j.id, used[j.id] || []])), details || {});
     undoToast(were ? "Parts updated." : list.length > 1 ? list.length + " jobs marked done." : "\u201c" + list[0].name + "\u201d is done.", token, again());
+    if (details) loadCars();
   } catch (e) { toast(e.message); }
   if (after) after();
   navCounts();
@@ -548,10 +560,11 @@ async function finishNow(list, used, after) {
 $("fj-save").addEventListener("click", async () => {
   if (!finishing) return;
   const { list, after } = finishing, used = {};
+  const details = $("fj-when").hidden ? null : { [list[0].id]: { completed: $("fj-date").value, mileage: $("fj-miles").value.trim() } };
   finishing = null;
   for (const b of document.querySelectorAll("#fj-parts input:checked")) (used[b.dataset.job] = used[b.dataset.job] || []).push(b.dataset.part);
   closeModal("m-finish");
-  await finishNow(list, used, after);
+  await finishNow(list, used, after, details);
 });
 $("jobs-bar-clear").addEventListener("click", () => { jobPicked.clear(); renderJobs(); });
 
