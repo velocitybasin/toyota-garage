@@ -90,6 +90,8 @@ class Garage:
             car = self.get(car_id)
             if car is None:
                 return None
+            if "mileage" in values and str(values["mileage"] or "").strip() != str(car.get("mileage") or ""):
+                car["mileage_on"] = values.get("mileage_on", time.strftime("%Y-%m-%d"))       # when it was read
             for k in FIELDS:
                 if k in values:
                     v = values[k]

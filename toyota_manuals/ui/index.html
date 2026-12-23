@@ -14,7 +14,7 @@
   <button class="nav-item" data-view="recent"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"></path></svg><span>Recent</span></button>
   <button class="nav-item" data-view="saved"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"></path></svg><span>Bookmarks</span></button>
   <button class="nav-item" data-view="jobs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18"></path></svg><span>Jobs</span><span class="count" id="nav-jobs"></span></button>
-  <button class="nav-item" data-view="history"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"></path></svg><span>History</span></button>
+  <button class="nav-item" data-view="history"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"></path></svg><span>Maintenance</span><span class="count warn" id="nav-due"></span></button>
   <button class="nav-item" data-view="parts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"></path></svg><span>Parts</span><span class="count warn" id="nav-parts"></span></button>
   <button class="nav-item" data-view="downloads"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg><span>Downloads</span><span class="badge" id="dl-badge" hidden></span></button>
   <div id="nav-progress" class="nav-progress" hidden><div class="bar thin"><div id="nav-bar"></div></div><div class="small muted" id="nav-progress-text"></div></div>
@@ -140,14 +140,16 @@
 
   <!-- Service history -->
   <section class="view" id="view-history" hidden>
-    <div class="view-head"><h1>Service history</h1>
+    <div class="view-head"><h1>Maintenance</h1>
       <div class="head-actions">
-        <label class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="hs-filter" type="search" placeholder="Search work, parts, shops" aria-label="Search the history"></label>
+        <label class="filter" id="hs-find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg><input id="hs-filter" type="search" placeholder="Search work, parts, shops" aria-label="Search the history"></label>
         <button class="btn" id="hs-export" data-menu="1">Export</button>
+        <button class="btn" id="hs-add">+ Add an item</button>
         <button class="btn primary" id="hs-log">+ Log a service</button>
       </div>
     </div>
     <div class="chips" id="hs-cars"></div>
+    <div class="tabs" id="hs-tabs"><button class="tab" data-htab="due">What's due</button><button class="tab" data-htab="done">History</button></div>
     <div class="hs-sum" id="hs-sum" hidden></div>
     <div id="hs-list"></div>
   </section>
@@ -439,6 +441,7 @@
       <p>Which of these parts went into the car? Checked parts come out of your inventory. The rest stay available for other jobs.</p>
       <div id="fj-parts" class="checks"></div>
     </div>
+    <div id="fj-items" class="counts" hidden></div>
     <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="fj-save">Mark done</button></div>
   </div>
 </div>
@@ -459,8 +462,36 @@
     </div>
     <label>Parts used, one on each line<textarea id="sv-parts" rows="2"></textarea></label>
     <label>Notes<textarea id="sv-notes" rows="2"></textarea></label>
+    <div id="sv-items" class="counts" hidden></div>
     <div class="photo-grid" id="sv-photos"></div>
     <div class="actions"><button class="btn ghost danger-text" id="sv-delete">Delete</button><span class="spacer"></span><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="sv-save">Save</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-item" hidden>
+  <div class="dialog">
+    <h2 id="it-title">Maintenance item</h2>
+    <label>What needs doing?<input id="it-name" placeholder="ie: Grease the hinges"></label>
+    <div class="row2">
+      <label>Every (miles)<input id="it-miles" inputmode="numeric" placeholder="Miles"></label>
+      <label>Or every (months)<input id="it-months" inputmode="numeric" placeholder="Months"></label>
+    </div>
+    <p class="muted small">Whichever comes first. Leave one empty to go by the other.</p>
+    <h4>Last done</h4>
+    <div class="row2">
+      <label>Date<input id="it-date" type="date"></label>
+      <label>Mileage<input id="it-last" inputmode="numeric" placeholder="A good guess is fine"></label>
+    </div>
+    <p class="muted small" id="it-note"></p>
+    <div class="actions"><button class="btn ghost" id="it-reset"></button><span class="spacer"></span><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="it-save">Save</button></div>
+  </div>
+</div>
+
+<div class="modal" id="m-counts" hidden>
+  <div class="dialog">
+    <h2>Counts toward</h2>
+    <div id="ct-items" class="counts"></div>
+    <div class="actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ct-save">Save</button></div>
   </div>
 </div>
 

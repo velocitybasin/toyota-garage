@@ -476,3 +476,18 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .hs-notes { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hs-cost { font-weight: 600; white-space: nowrap; }
 #m-service .actions .spacer { flex: 1; }
+
+/* what's due */
+.due-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); padding: 11px 14px; margin-bottom: 8px; }
+.due-row.overdue { border-left-color: var(--danger); } .due-row.soon { border-left-color: var(--warn); } .due-row.ok { border-left-color: var(--ok); }
+.due-when { text-align: right; }
+.due-text { font-weight: 600; } .overdue .due-text { color: var(--danger); } .soon .due-text { color: var(--warn); }
+.due-actions { display: flex; gap: 4px; align-items: center; justify-content: flex-end; min-width: calc(130px * var(--ts)); }
+.due-hint { margin: -2px 0 10px; } .due-source { margin-top: 18px; }
+.due-off { margin-top: 18px; } .due-off summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
+.due-car { margin-bottom: 22px; } .due-car-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.due-setup { max-width: 760px; margin-top: 14px; } .due-setup h2 { margin-top: 0; }
+.due-line { font: inherit; font-size: calc(14px * var(--ts)); text-align: left; border: 0; border-radius: 7px; padding: 5px 9px; margin: 6px 0 2px; cursor: pointer; background: var(--warn-soft); color: var(--warn); }
+.due-line.overdue { background: var(--danger-soft); color: var(--danger); } .due-line:hover b { text-decoration: underline; }
+.counts h4 { margin-bottom: 4px; } #sv-items { margin-bottom: 14px; } .counts-line { margin-top: 6px; }
+@media (max-width: 760px) { .due-row { grid-template-columns: minmax(0, 1fr) auto; } .due-when { grid-column: 1; grid-row: 2; text-align: left; } .due-actions { grid-column: 2; grid-row: 1 / span 2; } }

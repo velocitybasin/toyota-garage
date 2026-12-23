@@ -26,7 +26,7 @@ function show(v) {
 }
 for (const b of document.querySelectorAll(".nav-item")) b.addEventListener("click", () => {
   if (b.dataset.view === "jobs") jobsCar = "";        // from the menu: every car's jobs
-  if (b.dataset.view === "history") historyCar = "";
+  if (b.dataset.view === "history") { historyCar = ""; historyTab = "due"; }
   show(b.dataset.view);
 });
 

@@ -11,7 +11,7 @@ import threading
 import time
 import traceback
 
-from . import datafile, engine, garage as garage_mod, job, library, login, pdfs, search as search_mod, settings as settings_mod, userdata
+from . import datafile, engine, garage as garage_mod, history, job, library, login, pdfs, schedule, search as search_mod, settings as settings_mod, userdata
 
 LOOKUP_SECTIONS = [
     ("rm", "Repair manual"), ("ewd", "Wiring diagrams"), ("bm", "Body/collision repair"), ("nm", "New car features"),
@@ -641,7 +641,7 @@ class Core:
         name = g.get("name") or car.name
         photo = ud.photo_data(g.get("photo")) if g.get("photo") else None
         facts = [x for x in (g.get("vin") and "VIN " + g["vin"], g.get("engine"), g.get("color"),
-                             g.get("mileage") and "%s mi" % g["mileage"]) if x]
+                             g.get("mileage") and ("{:,} mi".format(history.miles(g["mileage"])) if history.miles(g["mileage"]) else "%s mi" % g["mileage"])) if x]
         owners = g.get("owners") or []
         if owners and owners[-1].get("name"):
             facts.append("Owner: " + owners[-1]["name"])
@@ -683,6 +683,14 @@ class Core:
                 esc(r["page"]), esc(r.get("title") or r["page"]), esc(label(r)), esc(r.get("manual", ""))) for r in rows)
         side = ""
         section = "<section><h2>%s</h2><ul>%s</ul></section>"
+        plan = ud.schedules().get(g.get("id"))
+        if plan:
+            lines = history.lines(ud, self.garage, g["id"])
+            need = [i for i in schedule.due(plan, lines, schedule.odometer(g, lines)["now"])
+                    if i["state"] in ("overdue", "soon")][:5]
+            if need:
+                side += section % ("Maintenance due", "".join("<li>%s<small>%s</small></li>" % (
+                    esc(i["name"]), esc(schedule.due_text(i).capitalize())) for i in need))
         if recent:
             side += section % ("Opened recently", plist(recent))
         if favs:

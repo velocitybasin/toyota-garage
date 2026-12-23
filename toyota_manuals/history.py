@@ -30,14 +30,14 @@ def part_line(p):
         (" × %d" % qty if qty > 1 else "")
 
 
-def from_job(j):
-    """A finished job (as Api._job_out gives it) as a line in the history"""
+def from_job(j, gid, car_name):
+    """A finished job as a line in the history"""
     when = j.get("completed") or time.strftime("%Y-%m-%d", time.localtime(j.get("updated") or j.get("created") or 0))
     # parts left unused aren't part of what was done; jobs from older versions never said which, so all are listed
     parts = [p for p in j.get("parts", []) if p.get("status") == "installed"]
     if not parts and not j.get("parts_asked"):
         parts = j.get("parts", [])
-    return {"kind": "job", "id": j["id"], "gid": j.get("gid") or "", "car_name": j.get("car_name") or "",
+    return {"kind": "job", "id": j["id"], "gid": gid, "car_name": car_name, "items": j.get("items"),
             "name": j.get("name", ""), "date": when, "mileage": miles(j.get("mileage")), "shop": "",
             "cost": round(sum(money(p.get("cost") or p.get("price")) * int(p.get("qty") or 1) for p in parts), 2),
             "parts": [part_line(p) for p in parts], "notes": j.get("notes", ""), "category": j.get("category", ""),
@@ -45,14 +45,24 @@ def from_job(j):
 
 
 def from_service(s, gid, car_name):
-    return {"kind": "service", "id": s["id"], "gid": gid, "car_name": car_name, "name": s.get("name", ""),
+    return {"kind": "service", "id": s["id"], "gid": gid, "car_name": car_name, "items": s.get("items"), "name": s.get("name", ""),
             "date": s.get("date", ""), "mileage": miles(s.get("mileage")), "shop": s.get("shop", ""),
             "cost": round(money(s.get("cost")), 2), "notes": s.get("notes", ""), "category": s.get("category", ""),
             "parts": [x.strip() for x in (s.get("parts") or "").splitlines() if x.strip()], "photos": len(s.get("photos", []))}
 
 
-def newest_first(lines):
-    return sorted(lines, key=lambda x: (x["date"], x["mileage"]), reverse=True)
+def lines(ud, garage, gid=None):
+    """The history of a garage car, or of every car, newest first.  A line's "items" are the maintenance items it
+    counts toward (schedule.py), or None when nobody picked them"""
+    out = []
+    for rows, make in (([ud.job_view(j) for j in ud.jobs()], from_job), (ud.services(), from_service)):
+        for x in rows:
+            if make is from_job and x["status"] != "done":
+                continue
+            g = garage.get(x["car"]) if x.get("car") else None
+            if not gid or (g and g["id"] == gid):
+                out.append(make(x, g["id"] if g else "", (g.get("name") if g else "") or x.get("car_name") or ""))
+    return sorted(out, key=lambda x: (x["date"], x["mileage"]), reverse=True)
 
 
 def export_csv(path, lines):

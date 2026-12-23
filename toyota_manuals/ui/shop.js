@@ -57,6 +57,9 @@ const ICONS = {
 
 function navCounts() {
   $("nav-cars").textContent = cars.length || "";
+  const due = cars.reduce((n, c) => n + (c.due_count || 0), 0);
+  $("nav-due").textContent = due || "";
+  $("nav-due").title = due ? due + " due or overdue" : "";
   $("cars-count").textContent = cars.length === 1 ? "1 vehicle" : cars.length + " vehicles";
   call("jobs").then((list) => {
     jobs = list;
@@ -132,6 +135,12 @@ function carButtons(c, st) {
   return out;
 }
 
+function dueLine(c) {          // "Engine oil and filter: overdue by 400 mi, and 2 more"
+  const [d] = c.due || [];
+  if (!d) return null;
+  return el("button", { class: "due-line " + d.state, title: "See what's due", onclick: () => openHistory(c) },
+    el("b", { text: d.name }), " " + d.text + (c.due_count > 1 ? ", and " + (c.due_count - 1) + " more" : ""));
+}
 function carCard(c) {
   const { st, label, pct } = carStatus(c);
   const art = carArt(c);
@@ -143,6 +152,7 @@ function carCard(c) {
       el("div", { class: "car-name", text: c.name }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => carMenu(e.currentTarget, c) }, svgIcon(ICONS.more))),
     sub ? el("div", { class: "car-owner", text: sub }) : null,
+    dueLine(c),
     el("div", { class: "car-status" }, el("span", { class: "dot " + st }), el("span", { class: "st-label", text: label }),
       el("span", { class: "car-meta", text: carLine(c) })),
     c.failed && st !== "downloading" ? el("div", { class: "warn-text small", text: c.failed.toLocaleString() + " pages missing" }) : null,
@@ -157,7 +167,7 @@ function carRow(c) {
   art.addEventListener("click", () => editCar(c));
   return el("div", { class: "car-row" }, art,
     el("div", { class: "car-row-main" }, el("div", { class: "car-name", text: c.name }),
-      el("div", { class: "muted small", text: [c.owner, c.vin].filter(Boolean).join(" · ") })),
+      el("div", { class: "muted small", text: [c.owner, c.vin].filter(Boolean).join(" · ") }), dueLine(c)),
     el("div", { class: "car-status" }, el("span", { class: "dot " + st }), el("span", { class: "st-label", text: label })),
     el("div", { class: "car-meta", text: carLine(c) }),
     el("div", { class: "car-actions" }, ...carButtons(c, st),
@@ -189,7 +199,7 @@ function carMenu(btn, c) {
   } else {
     items.push(["Get manuals…", () => getManuals(c)]);
   }
-  items.push("-", ["New job for this car", () => newJob(c)], ["Service history", () => openHistory(c)], ["Rename…", () => renameCar(c)],
+  items.push("-", ["New job for this car", () => newJob(c)], ["Maintenance", () => openHistory(c)], ["Rename…", () => renameCar(c)],
     ["Add another car like this…", () => addSameCar(c)], ["Remove from the garage…", () => removeCar(c)]);
   popupMenu(btn, items);
 }
@@ -526,6 +536,8 @@ async function finishJobs(list, after) {
   const parts = list.some((j) => loose(j).length);
   const one = list.length === 1 && list[0].status !== "done" ? list[0] : null;        // its date and mileage
   if (!parts && !one) return finishNow(list, {}, after);
+  $("fj-items").hidden = true;
+  if (one) await drawCounts($("fj-items"), one.gid, one.name, "job", one.id);
   $("fj-when").hidden = !one;
   $("fj-used").hidden = !parts;
   if (one) {
@@ -560,7 +572,7 @@ async function finishNow(list, used, after, details) {
 $("fj-save").addEventListener("click", async () => {
   if (!finishing) return;
   const { list, after } = finishing, used = {};
-  const details = $("fj-when").hidden ? null : { [list[0].id]: { completed: $("fj-date").value, mileage: $("fj-miles").value.trim() } };
+  const details = $("fj-when").hidden ? null : { [list[0].id]: { completed: $("fj-date").value, mileage: $("fj-miles").value.trim(), items: pickedCounts($("fj-items")) } };
   finishing = null;
   for (const b of document.querySelectorAll("#fj-parts input:checked")) (used[b.dataset.job] = used[b.dataset.job] || []).push(b.dataset.part);
   closeModal("m-finish");
@@ -620,6 +632,13 @@ async function openJob(id) {
   const unused = j.status === "done" ? (j.parts || []).filter((p) => p.status === "stock" || p.status === "received").length : 0;
   if (unused) head.append(el("div", { class: "note-bar" }, document.createTextNode(unused + " part" + (unused > 1 ? "s" : "") + " of this finished job "
     + (unused > 1 ? "are" : "is") + " still counted in your inventory. "), el("button", { class: "linkish", text: unused > 1 ? "Were they used?" : "Was it used?", onclick: () => finishJobs([j], () => openJob(id)) })));
+
+  if (j.gid) call("schedule_match", j.gid, j.name, "job", id).then((items) => {      // the maintenance this job resets
+    if (!items.length || jobOpen !== id) return;
+    const on = items.filter((i) => i.on).map((i) => i.name);
+    head.append(el("div", { class: "muted small counts-line" }, on.length ? "Counts toward: " + on.join(", ") + " " : "Doesn't count toward any scheduled maintenance. ",
+      el("button", { class: "linkish", text: "Change", onclick: () => editCounts(j) })));
+  }).catch(() => {});
 
   // checklist
   const list = j.checklist || [];

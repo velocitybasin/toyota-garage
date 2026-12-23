@@ -12,7 +12,7 @@ import webbrowser
 
 import webview
 
-from . import core as core_mod, history, library, login
+from . import core as core_mod, history, library, login, schedule
 from . import settings as settings_mod
 from .userdata import norm_part
 
@@ -125,9 +125,14 @@ class Api:
     @result
     def cars(self):
         out = []
-        for g, lc in self._garage():
+        rows = self._garage()
+        lines = history.lines(self._core.userdata, self._core.garage)
+        for g, lc in rows:
             try:
                 out.append(self._car_out(g, lc))
+                need = [i for i in self._due(g, lines) or [] if i["state"] in ("overdue", "soon")]
+                out[-1]["due"] = [{"name": i["name"], "text": i["text"], "state": i["state"]} for i in need[:2]]
+                out[-1]["due_count"] = len(need)
             except Exception as e:
                 out.append({"id": g["id"], "gid": g["id"], "name": g.get("name", "Car"), "status": "error", "error": str(e), "kinds": []})
         return out
@@ -576,7 +581,7 @@ class Api:
         token = ud.finish_jobs(used or {}, details)
         for job_id, v in details.items():
             j = ud.job(job_id)
-            back = self._drove(j.get("car"), v.get("mileage")) if j else None
+            back = self._drove(j.get("car"), v.get("mileage"), v.get("completed")) if j else None
             if back:
                 ud.also_undo(token, back)
         return token
@@ -586,34 +591,123 @@ class Api:
         if text and not re.match(r"^\d{4}-\d\d-\d\d$", str(text)):
             raise login.LoginError("Pick the date from the calendar, or type it as 2026-05-31.")
 
-    def _drove(self, car_id, mileage):
+    def _drove(self, car_id, mileage, date=""):
         """The car has at least these miles: keep its mileage up to date.  Returns what undoes it, or None"""
         g = self._core.garage.get(car_id) if car_id else None
         n = history.miles(mileage)
         if not g or n <= history.miles(g.get("mileage")):
             return None
-        was = g.get("mileage", "")
-        self._core.garage.update(g["id"], {"mileage": str(n)})
-        return lambda: self._core.garage.update(g["id"], {"mileage": was})
+        was = {"mileage": g.get("mileage", ""), "mileage_on": g.get("mileage_on", "")}
+        self._core.garage.update(g["id"], {"mileage": str(n), "mileage_on": date or time.strftime("%Y-%m-%d")})
+        return lambda: self._core.garage.update(g["id"], was)
 
     # ---- service history (history.py) ----
     def _history(self, gid=None):
         self._garage()
-        ud = self._core.userdata
-        out = []
-        for j in ud.jobs():
-            v = self._job_out(j)
-            if v["status"] == "done" and (not gid or v.get("gid") == gid):
-                out.append(history.from_job(v))
-        for s in ud.services():
-            g = self._core.garage.get(s.get("car")) if s.get("car") else None
-            if not gid or (g and g["id"] == gid):
-                out.append(history.from_service(s, g["id"] if g else "", g["name"] if g else s.get("car_name", "")))
-        return history.newest_first(out)
+        return history.lines(self._core.userdata, self._core.garage, gid)
 
     @result
     def history(self, gid=None):
-        return self._history(gid)
+        out = self._history(gid)
+        plans = self._core.userdata.schedules()
+        items = {k: schedule.items_of(v) for k, v in plans.items()}
+        for x in out:            # the maintenance items it counts toward, by name
+            mine = items.get(x["gid"]) or []
+            keys = x["items"] if x["items"] is not None else schedule.matches(mine, x["name"])
+            x["counts"] = [i["name"] for i in mine if i["key"] in keys]
+        return out
+
+    # ---- maintenance schedule (schedule.py) ----
+    def _due(self, g, lines=None):
+        plan = self._core.userdata.schedules().get(g["id"])
+        if plan is None:
+            return None
+        lines = history.lines(self._core.userdata, self._core.garage, g["id"]) if lines is None else [x for x in lines if x["gid"] == g["id"]]
+        out = schedule.due(plan, lines, schedule.odometer(g, lines)["now"])
+        for i in out:
+            i["text"] = schedule.due_text(i) if i["state"] in ("overdue", "soon", "ok") else ""
+        return out
+
+    @result
+    def maintenance(self, gid=None):
+        """What's due, for one car or all of them"""
+        self._garage()
+        ud, out = self._core.userdata, []
+        lines = history.lines(ud, self._core.garage)
+        for g in self._core.garage.cars:
+            if gid and g["id"] != gid:
+                continue
+            plan = ud.schedules().get(g["id"])
+            key = plan["template"] if plan else schedule.template_for(g)
+            t = schedule.TEMPLATES.get(key) or schedule.TEMPLATES["general"]
+            path = g.get("manuals") or ""
+            lc = self._core.library.get(path) if path else None
+            page = t["page"] if t["page"] and lc is not None and os.path.isfile(
+                os.path.join(lc.site, t["page"].lstrip("/").replace("/", os.sep))) else ""
+            out.append({"gid": g["id"], "id": g["id"] if g.get("shares") else path or g["id"], "name": g.get("name", "Car"),
+                        "odometer": schedule.odometer(g, [x for x in lines if x["gid"] == g["id"]]), "set": plan is not None, "use": plan["use"] if plan else "",
+                        "title": t["title"], "source": t["source"], "page": page, "normal": t["normal"], "heavy": t["heavy"],
+                        "exact": key != "general", "items": self._due(g, lines) or []})
+        return out
+
+    def _plan(self, gid):
+        plan = self._core.userdata.schedules().get(gid)
+        if plan is None:
+            raise login.LoginError("Set up this car's maintenance schedule first.")
+        return plan
+
+    @result
+    def schedule_use(self, gid, use):
+        """Set up a car's schedule, or change how it's used.  use: normal or heavy"""
+        ud, g = self._core.userdata, self._gcar(gid)
+        plan = ud.schedules().get(g["id"])
+        if plan is None:
+            ud.schedules()[g["id"]] = schedule.new(schedule.template_for(g), use)
+        else:
+            plan["use"] = "heavy" if use == "heavy" else "normal"
+        ud.save()
+        return True
+
+    @result
+    def schedule_save(self, gid, key, values):
+        values = dict(values or {})
+        plan = self._plan(gid)
+        if "name" in values and not str(values["name"] or "").strip():
+            raise login.LoginError("Type what needs doing.")
+        if ("miles" in values or "months" in values) and not history.miles(values.get("miles")) and not history.miles(values.get("months")):
+            raise login.LoginError("Type the miles, the months or both.")
+        last = values.get("last") or {}
+        self._check_date(last.get("date"))
+        key = schedule.save_item(plan, key or None, values)
+        self._core.userdata.save()
+        self._drove(gid, last.get("mileage"), last.get("date"))
+        return key
+
+    @result
+    def schedule_delete(self, gid, key):
+        """Take one of your own items off the schedule, or put a changed one back to the template's.  Returns an undo token"""
+        ud, plan = self._core.userdata, self._plan(gid)
+        was = json.loads(json.dumps(plan))
+        plan["custom"] = [c for c in plan["custom"] if c["key"] != key]
+        e = plan["edits"].pop(key, None)
+        if e and e.get("last"):
+            plan["edits"][key] = {"last": e["last"]}
+        ud.save()
+        return ud._undoable(lambda: (plan.clear(), plan.update(was)))
+
+    @result
+    def schedule_match(self, gid, name, kind="", ref=""):
+        """A car's maintenance items to pick from for a job or service: [{key, name, on}]"""
+        ud = self._core.userdata
+        plan = ud.schedules().get(gid or "")
+        if plan is None:
+            return []
+        items = schedule.items_of(plan)
+        rec = ud.job(ref) if kind == "job" else ud.service(ref) if kind == "service" else None
+        keys = (rec or {}).get("items")
+        if keys is None:
+            keys = schedule.matches(items, name)
+        return [{"key": i["key"], "name": i["name"], "on": i["key"] in keys} for i in items if not i["off"] or i["key"] in keys]
 
     @result
     def service(self, service_id):
@@ -635,7 +729,7 @@ class Api:
             raise login.LoginError("Pick the date it was done.")
         self._check_date(values["date"])
         s = self._core.userdata.save_service(values, service_id or None)
-        self._drove(g["id"], values.get("mileage"))
+        self._drove(g["id"], values.get("mileage"), values["date"])
         return s["id"]
 
     @result

@@ -129,7 +129,7 @@ class UserData:
             j = {"id": uuid.uuid4().hex[:10], "name": name.strip() or "New job", "car": car, "car_name": car_name,
                  "created": time.time(), "updated": time.time()}
             j.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.JOB_DEFAULTS.items()})
-            for k in ("status", "notes", "mileage", "planned_for", "category"):
+            for k in ("status", "notes", "mileage", "planned_for", "category", "items"):
                 if kw.get(k):
                     j[k] = kw[k]
             self.data["jobs"].insert(0, j)
@@ -143,7 +143,7 @@ class UserData:
         with self.lock:
             j = self.job(job_id)
             if j:
-                for k in ("name", "notes", "done", "car", "car_name", "status", "mileage", "planned_for", "completed", "category"):
+                for k in ("name", "notes", "done", "car", "car_name", "status", "mileage", "planned_for", "completed", "category", "items"):
                     if k in kw:
                         j[k] = kw[k]
                 if "checklist" in kw:
@@ -317,11 +317,13 @@ class UserData:
                 j = self.job(job_id)
                 if not j:
                     continue
-                before.append((j, {k: j.get(k) for k in ("status", "done", "completed", "mileage")}))
+                before.append((j, {k: j.get(k) for k in ("status", "done", "completed", "mileage", "items")}))
                 j["parts_asked"] = True         # which parts were used is known: those installed (history.py)
                 for k, v in ((details or {}).get(job_id) or {}).items():
                     if k in ("completed", "mileage") and str(v or "").strip():
                         j[k] = str(v).strip()[:20]
+                    if k == "items" and v is not None:
+                        j[k] = [str(x) for x in v]
                 for p in j.get("parts", []):
                     if p["id"] in (part_ids or []) and p.get("status") != "installed":
                         inv = self.inv_item(p.get("inv")) if p.get("inv") else None
@@ -414,6 +416,10 @@ class UserData:
             return self._undoable(lambda: self._put_back(self.data["jobs"], removed),
                                   [n for _, j in removed for n in j.get("photos", [])])
 
+    # ---- maintenance schedules (schedule.py) ----
+    def schedules(self):
+        return self.data.setdefault("schedules", {})
+
     # ---- services logged by hand (history.py) ----
     def services(self):
         return self.data.setdefault("services", [])
@@ -431,6 +437,8 @@ class UserData:
             for k in FIELDS:
                 if k in values:
                     s[k] = str(values[k] if values[k] is not None else "").strip()[:4000]
+            if values.get("items") is not None:
+                s["items"] = [str(x) for x in values["items"]]
             self.save()
             return s
 
