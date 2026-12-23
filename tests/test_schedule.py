@@ -23,7 +23,9 @@ class Rules(unittest.TestCase):
 
     def test_template_is_only_for_the_car_it_is_for(self):
         for car, want in (({"model": "Land Cruiser", "year": "2001"}, "land-cruiser-2001"), ({"name": "2001 Toyota Land Cruiser"}, "land-cruiser-2001"),
-                          ({"model": "Land Cruiser", "year": "2010"}, "general"), ({"model": "RAV4", "year": "2001"}, "general"), ({"name": "Truck"}, "general")):
+                          ({"model": "Land Cruiser", "year": "2010"}, "general"), ({"model": "RAV4", "year": "2001"}, "general"), ({"name": "Truck"}, "general"),
+                          ({"name": "2005 Toyota Camry"}, "camry-2005"), ({"name": "2005 Camry Solara"}, "general"), ({"name": "2016 Toyota RAV4"}, "rav4-2016"),
+                          ({"name": "2016 RAV4 Hybrid"}, "general"), ({"name": "2018 Lexus LX570"}, "lx570-2018"), ({"model": "LX 570", "year": "2017"}, "general")):
             self.assertEqual(schedule.template_for(car), want, car)
 
     def test_whichever_comes_first(self):
@@ -34,6 +36,26 @@ class Rules(unittest.TestCase):
         self.assertEqual((late["state"], schedule.due_text(late)), ("overdue", "overdue by 6 months"))
         self.assertEqual(self.due([line("Oil change", "2026-10-01", 180000)], 185500, "heavy")["oil"]["state"], "overdue")
         self.assertEqual(d["timing"]["state"], "unknown")
+
+    def test_every_template(self):
+        for key, t in schedule.TEMPLATES.items():
+            keys = [i["key"] for i in t["items"]]
+            self.assertEqual(len(keys), len(set(keys)), key)
+            for i in t["items"]:
+                self.assertTrue(i["normal"] or i["heavy"], (key, i))
+                if i["normal"]:
+                    self.assertTrue(i["heavy"][0] <= i["normal"][0] and i["heavy"][1] <= i["normal"][1], (key, i))
+            on = [dict(i, off=False) for i in schedule.items_of(schedule.new(key, "heavy"))]
+            for i in on:                # a job started from an item counts toward it, and toward no other
+                if i["key"] in schedule.MATCH and i["key"] not in ("brakes", "belts"):
+                    self.assertLessEqual(set(schedule.matches(on, i["name"])) - {i["key"]}, set(), (key, i["name"]))
+
+    def test_moving_to_the_cars_own_guide(self):
+        plan = dict(schedule.new("general", "heavy"), edits={"oil": {"miles": 4000}, "brakefluid": {"last": {"date": "2025-01-01", "mileage": 9}}, "belts": {"off": True}})
+        schedule.use_guide(plan, "camry-2005")
+        items = {i["name"]: i for i in schedule.items_of(plan)}
+        self.assertEqual((plan["use"], items["Engine oil and filter"]["miles"], items["Inspect drive belts"]["off"]), ("heavy", 4000, True))
+        self.assertEqual((items["Brake fluid"]["custom"], items["Brake fluid"]["last"]["date"]), (True, "2025-01-01"))
 
     def test_heavy_use_items(self):
         self.assertEqual(self.due([], 1)["atf"]["state"], "off")

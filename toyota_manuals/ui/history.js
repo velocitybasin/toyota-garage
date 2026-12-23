@@ -194,6 +194,8 @@ function drawDue(c) {
   if (p.odometer.old || !p.odometer.miles) out.push(el("div", { class: "note-bar" }, p.odometer.miles
     ? "The mileage was last entered on " + niceDate(p.odometer.on) + ". Enter what it shows now to keep this list right. " : "Enter the car's mileage to see what's due by miles. ",
     el("button", { class: "linkish", text: "Update mileage", onclick: () => updateMileage(c) })));
+  if (p.guide) out.push(el("div", { class: "note-bar" }, p.guide + " is now in the app. Your history and changes stay. ",
+    el("button", { class: "linkish", text: "Use it", onclick: async () => { try { await call("schedule_guide", p.gid); await loadCars(); renderHistory(); } catch (e) { toast(e.message); } } })));
   for (const [state, title] of DUE_GROUPS) {
     const list = p.items.filter((i) => i.state === state);
     if (!list.length) continue;

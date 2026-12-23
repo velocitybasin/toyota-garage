@@ -31,6 +31,8 @@ MATCH = {
     "atf": (r"\b(automatic )?transmission (fluid|oil|service|flush)\b|\batf\b", r"leak|cooler"),
     "diff": (r"\bdiff\w*\b.*\b(oil|fluid|service)\b|\b(oil|fluid)\b.*\bdiff", r"leak|seal|inspect|check"),
     "transfer": (r"\btransfer( case)?\b.*\b(oil|fluid|service)\b", r"leak|seal|inspect|check"),
+    "ahc": (r"\b(height control|ahc|suspension)\b.*\bfluid\b", r"leak"),
+    "keybattery": (r"\bkey\b.*\bbatter", None),
     "brakefluid": (r"\bbrake fluid\b|\bbrakes?\b.*\bflush\b", r"leak"),
 }
 
@@ -71,6 +73,84 @@ TEMPLATES = {
             _item("canister", "Inspect charcoal canister", (60000, 72), off=True, note="Only cars from California, Massachusetts and New York."),
         ],
     },
+    "camry-2005": {
+        "title": "Toyota's schedule for the 2005 Camry",
+        "source": "Toyota 2005 Scheduled Maintenance Guide, cars, pages 4 to 19",
+        "page": "/t3Portal/document/omms-s/05ToyAllMS_MS0003/xhtml/05ToyAllMS_MS0003.html",
+        "fits": lambda model, year: year == 2005 and re.search(r"camry", model) and not re.search(r"solara", model),
+        "normal": "Every 5,000 miles or 6 months",
+        "heavy": "Every 5,000 miles or 6 months, with more checks and fluid changes",
+        "items": [
+            _item("oil", "Engine oil and filter", (5000, 6)),
+            _item("tires", "Rotate tires", (5000, 6)),
+            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6)),
+            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
+            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles."),
+            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("cabin", "Cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
+            _item("lines", "Inspect transmission fluid, differential oil, fuel lines, cap gasket and radiator", (30000, 36)),
+            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("atf", "Transmission fluid", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
+            _item("diff", "Front differential oil", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
+            _item("valves", "Inspect engine valve clearance", (60000, 72)),
+            _item("timing", "Timing belt (V6 only)", (90000, 108), note="Turn this off if your Camry has the 4-cylinder engine, which has a chain."),
+            _item("plugs", "Spark plugs", (120000, 144)),
+        ],
+    },
+    "rav4-2016": {
+        "title": "Toyota's schedule for the 2016 RAV4",
+        "source": "Toyota 2016 RAV4 Warranty and Maintenance Guide, pages 38 to 53",
+        "page": "/t3Portal/document/omms-s/T-MMS-16RAV4/xhtml/T-MMS-16RAV4.html",
+        "fits": lambda model, year: year == 2016 and re.search(r"rav ?-?4", model) and not re.search(r"hybrid", model),
+        "normal": "Every 5,000 miles or 6 months, with oil every 10,000 miles or 12 months",
+        "heavy": "Every 5,000 miles or 6 months, including oil",
+        "items": [
+            _item("oil", "Engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
+            _item("tires", "Rotate tires", (5000, 6)),
+            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6)),
+            _item("propshaft", "Re-torque propeller shaft bolts (AWD)", (15000, 18), (5000, 6), note="Turn this off with front-wheel drive."),
+            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
+            _item("oils", "Inspect rear differential and transfer case oil (AWD)", (15000, 18), note="Turn this off with front-wheel drive."),
+            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles."),
+            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("cabin", "Cabin air filter", (30000, 36)),
+            _item("lines", "Inspect transmission for leaks, front differential oil, fuel lines and cap gasket", (30000, 36)),
+            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("diff", "Rear differential oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
+            _item("transfer", "Transfer case oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
+            _item("frontdiff", "Front differential oil", None, (60000, 72), note="Only if you tow or carry heavy loads."),
+            _item("atf", "Automatic transmission fluid", None, (60000, 72)),
+            _item("plugs", "Spark plugs", (120000, 144)),
+        ],
+    },
+    "lx570-2018": {
+        "title": "Lexus's schedule for the 2018 LX 570",
+        "source": "Lexus 2018 LX 570 Warranty and Services Guide, pages 48 to 67",
+        "page": "/t3Portal/document/omms-s/L-MMS-18LX570/xhtml/L-MMS-18LX570.html",
+        "fits": lambda model, year: year == 2018 and re.search(r"lx ?-?570", model),
+        "normal": "Every 5,000 miles or 6 months, with oil every 10,000 miles or 12 months",
+        "heavy": "Every 5,000 miles or 6 months, including oil",
+        "items": [
+            _item("oil", "Engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
+            _item("tires", "Rotate tires", (5000, 6)),
+            _item("brakes", "Inspect brake pads, calipers and rotors", (5000, 6)),
+            _item("propshaft", "Lubricate drive shaft and re-torque bolts", (15000, 18), (5000, 6)),
+            _item("chassis", "Inspect steering, ball joints, axle shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
+            _item("oils", "Inspect front and rear differential oil", (15000, 18)),
+            _item("keybattery", "Smart Key battery", (15000, 18)),
+            _item("belts", "Inspect drive belt", (15000, 18), note="Lexus starts this at 60,000 miles."),
+            _item("cabin", "Cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
+            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("brakefluid", "Brake fluid", (30000, 36)),
+            _item("lines", "Inspect transfer case oil, transmission hoses, height control and fuel lines", (30000, 36)),
+            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("ahc", "Active height control fluid", (60000, 72)),
+            _item("diff", "Differential oil, front and rear", None, (15000, 18), note="Only if you tow or carry heavy loads."),
+            _item("transfer", "Transfer case oil", None, (30000, 36)),
+            _item("atf", "Transmission fluid", None, (60000, 72), note="Only if you tow or carry heavy loads."),
+            _item("plugs", "Spark plugs", (120000, 144)),
+        ],
+    },
     "general": {
         "title": "General schedule",
         "source": "Common intervals, not from a guide for this car. Check them against its own maintenance guide",
@@ -105,6 +185,18 @@ def template_for(car):
     return next(k for k, t in TEMPLATES.items() if t["fits"](text, year))
 
 
+def use_guide(sched, key):
+    """Move a car from the general list to its own guide's (template `key`).  Your changes stay; an item the guide
+    doesn't have becomes one of your own if you'd changed it or said when it was last done"""
+    known = {i["key"] for i in TEMPLATES[key]["items"]}
+    for i in items_of(sched):
+        e = sched["edits"].get(i["key"])
+        if e and not i["custom"] and i["key"] not in known:
+            sched["custom"].append(dict({k: i[k] for k in ("name", "miles", "months", "off", "last")}, key="own-" + uuid.uuid4().hex[:8]))
+            del sched["edits"][i["key"]]
+    sched["template"] = key
+
+
 def items_of(sched):
     """Every item of a car's schedule with your changes in it: {key, name, miles, months, off, note, last, custom, changed}"""
     out = []
@@ -116,7 +208,7 @@ def items_of(sched):
         n, m = every or i["heavy"]
         out.append({"key": i["key"], "name": e.get("name") or i["name"], "miles": e.get("miles", n), "months": e.get("months", m),
                     "off": e.get("off", i["off"] or every is None), "last": e.get("last"), "custom": False,
-                    "note": i["note"] or ("Toyota only asks for this with heavy use." if i["normal"] is None else ""),
+                    "note": i["note"] or ("The guide only asks for this with heavy use." if i["normal"] is None else ""),
                     "changed": any(k in e and e[k] != v for k, v in (("miles", n), ("months", m), ("name", i["name"])))})
     for c in sched.get("custom") or []:
         out.append({"key": c["key"], "name": c["name"], "miles": c.get("miles", 0), "months": c.get("months", 0),

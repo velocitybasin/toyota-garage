@@ -640,6 +640,7 @@ class Api:
             plan = ud.schedules().get(g["id"])
             key = plan["template"] if plan else schedule.template_for(g)
             t = schedule.TEMPLATES.get(key) or schedule.TEMPLATES["general"]
+            better = self._better(g, plan)
             path = g.get("manuals") or ""
             lc = self._core.library.get(path) if path else None
             page = t["page"] if t["page"] and lc is not None and os.path.isfile(
@@ -647,8 +648,24 @@ class Api:
             out.append({"gid": g["id"], "id": g["id"] if g.get("shares") else path or g["id"], "name": g.get("name", "Car"),
                         "odometer": schedule.odometer(g, [x for x in lines if x["gid"] == g["id"]]), "set": plan is not None, "use": plan["use"] if plan else "",
                         "title": t["title"], "source": t["source"], "page": page, "normal": t["normal"], "heavy": t["heavy"],
-                        "exact": key != "general", "items": self._due(g, lines) or []})
+                        "exact": key != "general", "guide": schedule.TEMPLATES[better]["title"] if better else "", "items": self._due(g, lines) or []})
         return out
+
+    @staticmethod
+    def _better(g, plan):
+        """The template of the car's own guide, when its schedule was set up from the general list"""
+        key = schedule.template_for(g)
+        return key if plan and plan["template"] == "general" and key != "general" else ""
+
+    @result
+    def schedule_guide(self, gid):
+        """Use the car's own guide in place of the general list"""
+        plan = self._plan(gid)
+        key = self._better(self._gcar(gid), plan)
+        if key:
+            schedule.use_guide(plan, key)
+            self._core.userdata.save()
+        return True
 
     def _plan(self, gid):
         plan = self._core.userdata.schedules().get(gid)
