@@ -663,7 +663,7 @@ class Core:
         recent = [r for r in ud.data.get("recent", []) if os.path.normcase(r.get("car", "")) == k][:6]
         favs = [r for r in ud.data.get("favorites", []) if os.path.normcase(r.get("car", "")) == k][:6]
         jobs = [ud.job_view(j) for j in ud.data.get("jobs", []) if j.get("car") in (g.get("id"), None if g.get("shares") else car.path) and j.get("car")]
-        jobs = [j for j in jobs if j["status"] != "done"][:5]
+        jobs = [j for j in jobs if j["status"] != "done" and not j.get("inspection")][:5]
 
         def label(r):
             # a PDF page has no title of its own: its file name and folder say more than the whole path

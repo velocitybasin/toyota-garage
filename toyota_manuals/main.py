@@ -99,7 +99,7 @@ class Api:
                "has_manuals": lc is not None, "manuals_path": g.get("manuals", ""),
                "shared_with": [c.get("name", "Car") for c in self._core.garage.all_by_manuals(g["manuals"]) if c is not g]
                if g.get("manuals") else []}
-        jobs = [j for j in ud.data["jobs"] if j.get("car") in (g["id"], key) and j.get("car")]
+        jobs = [j for j in ud.data["jobs"] if j.get("car") in (g["id"], key) and j.get("car") and not j.get("inspection")]
         out["jobs_open"] = sum(1 for j in jobs if ud.job_view(j)["status"] != "done")
         out["jobs_total"] = len(jobs)
         last = next((r for r in ud.data["recent"] if key and os.path.normcase(r["car"]) == os.path.normcase(key)), None)
@@ -531,8 +531,9 @@ class Api:
 
     @result
     def jobs(self):
+        """The Jobs list.  Inspections aren't in it: they're started, continued and finished on the Maintenance page"""
         self._garage()
-        return [self._job_out(j) for j in self._core.userdata.jobs()]
+        return [self._job_out(j) for j in self._core.userdata.jobs() if not j.get("inspection")]
 
     @result
     def job(self, job_id):
@@ -642,6 +643,8 @@ class Api:
             t = schedule.TEMPLATES.get(key) or schedule.TEMPLATES["general"]
             better = self._better(g, plan)
             items = self._due(g, lines) or []
+            j = self._open_inspection(g["id"])
+            steps = j.get("checklist", []) if j else []
             path = g.get("manuals") or ""
             lc = self._core.library.get(path) if path else None
             page = t["page"] if t["page"] and lc is not None and os.path.isfile(
@@ -649,7 +652,8 @@ class Api:
             out.append({"gid": g["id"], "id": g["id"] if g.get("shares") else path or g["id"], "name": g.get("name", "Car"),
                         "odometer": schedule.odometer(g, [x for x in lines if x["gid"] == g["id"]]), "set": plan is not None, "use": schedule.mode(plan)[0] if plan else "", "base": schedule.mode(plan)[1] if plan else "",
                         "title": t["title"], "source": t["source"], "page": page, "normal": t["normal"], "heavy": t["heavy"],
-                        "exact": key != "general", "guide": schedule.TEMPLATES[better]["title"] if better else "", "items": items, "inspection": schedule.inspection(items)})
+                        "exact": key != "general", "guide": schedule.TEMPLATES[better]["title"] if better else "", "items": items, "inspection": schedule.inspection(items),
+                        "started": {"id": j["id"], "done": sum(1 for t in steps if t.get("done")), "steps": len(steps)} if j else None})
         return out
 
     @staticmethod
@@ -657,6 +661,10 @@ class Api:
         """The template of the car's own guide, when its schedule was set up from the general list"""
         key = schedule.template_for(g)
         return key if plan and plan["template"] == "general" and key != "general" else ""
+
+    def _open_inspection(self, gid):
+        ud = self._core.userdata
+        return next((j for j in ud.jobs() if j.get("car") == gid and j.get("inspection") and ud.job_view(j)["status"] != "done"), None)
 
     @result
     def start_inspection(self, gid):
@@ -667,9 +675,9 @@ class Api:
         insp = schedule.inspection(self._due(g))
         if not insp:
             raise login.LoginError("All of this car's inspections are turned off.")
-        for j in ud.jobs():
-            if j.get("car") == g["id"] and j.get("inspection") and ud.job_view(j)["status"] != "done":
-                return j["id"]
+        j = self._open_inspection(g["id"])
+        if j:
+            return j["id"]
         j = ud.new_job("Inspection", g["id"], g.get("name"), category="Inspection", items=insp["keys"], inspection=True)
         ud.update_job(j["id"], checklist=insp["steps"])
         return j["id"]
@@ -977,7 +985,7 @@ class Api:
         path = picked[0] if isinstance(picked, (list, tuple)) else picked
         from . import parts_io
         ud = self._core.userdata
-        jobs = [self._job_out(j) for j in ud.jobs() if not ids or j["id"] in ids]
+        jobs = [self._job_out(j) for j in ud.jobs() if (j["id"] in ids if ids else not j.get("inspection"))]
         parts_io.export_jobs_csv(path, jobs)
         return path
 

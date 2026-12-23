@@ -64,7 +64,7 @@ function historyLine(x) {
     el("div", { class: "hs-when" }, el("b", { text: niceDate(x.date) }), el("div", { class: "muted small", text: x.mileage ? x.mileage.toLocaleString() + " mi" : "" })),
     el("div", { class: "hs-what" }, el("b", { text: x.name }), el("div", { class: "muted small", text: extra }),
       x.parts.length ? el("div", { class: "small", text: x.parts.join(", ") }) : null,
-      x.counts.length ? el("div", { class: "small counts-line", text: "Counts toward: " + x.counts.join(", ") }) : null,
+      x.counts.length ? el("div", { class: "small counts-line", text: "Counts toward: " + (x.counts.length > 3 ? x.counts.slice(0, 2).join(", ") + " and " + (x.counts.length - 2) + " more" : x.counts.join(", ")) }) : null,
       x.notes ? el("div", { class: "muted small hs-notes", text: x.notes }) : null),
     el("div", { class: "hs-cost", text: x.cost ? usd(x.cost) : "" }));
 }
@@ -231,16 +231,17 @@ function dueRow(p, i) {
       i.state === "unknown" ? el("button", { class: "btn small", text: "Set last done", onclick: () => editItem(p.gid, { ...i, use: p.use }) })
         : el("button", { class: "btn small", text: "Log it", title: "It's done: add it to the history", onclick: () => logService(null, { gid: p.gid, name: i.name, key: i.key }) }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [
-        ["Start a job", () => jobFor(p, i)], ["Log it as done", () => logService(null, { gid: p.gid, name: i.name, key: i.key })],
+        ...(i.checks.length ? [] : [["Start a job", () => jobFor(p, i)]]), ["Log it as done", () => logService(null, { gid: p.gid, name: i.name, key: i.key })],
         ["Change interval or last done…", () => editItem(p.gid, { ...i, use: p.use })], "-", ["Turn off", () => saveItem(p.gid, i.key, { off: true })]]) }, svgIcon(ICONS.more))])));
 }
 function inspectionRow(p, full) {          // every inspection as one visit under the car, started as one job
   const n = p.inspection, checks = p.items.filter((i) => i.checks.length && i.state !== "off");
   const row = el("div", { class: "due-row " + n.state },
     el("div", { class: "hs-what" }, el("b", { text: "Inspection" }),
-      el("div", { class: "muted small", text: n.steps.length + " things to look at" + (n.due && n.due < checks.length ? ", only the ones due now" : "") + ": " + n.steps.slice(0, 3).map((s) => s.text.toLowerCase()).join("; ") + (n.steps.length > 3 ? "\u2026" : "") })),
+      p.started ? el("div", { class: "muted small", text: "Started: " + p.started.done + " of " + p.started.steps + " steps done" })
+        : el("div", { class: "muted small", text: n.steps.length + " things to look at" + (n.due && n.due < checks.length ? ", only the ones due now" : "") + ": " + n.steps.slice(0, 3).map((s) => s.text.toLowerCase()).join("; ") + (n.steps.length > 3 ? "\u2026" : "") })),
     el("div", { class: "due-when" }, n.text ? el("b", { class: "due-text", text: n.text[0].toUpperCase() + n.text.slice(1) }) : null),
-    el("div", { class: "due-actions" }, el("button", { class: "btn small", text: "Start inspection", title: "Opens a job with a step for each thing to look at", onclick: () => startInspection(p) }),
+    el("div", { class: "due-actions" }, el("button", { class: "btn small", text: p.started ? "Continue" : "Start inspection", title: "A checklist with what to look for", onclick: () => startInspection(p) }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [
         ["Log it as done", () => logService(null, { gid: p.gid, name: "Inspection", key: n.keys })]]) }, svgIcon(ICONS.more))));
   if (!full) return row;
@@ -252,7 +253,7 @@ async function startInspection(p) {
 function duePanel(p) {           // All cars: only what needs doing
   const now = (i) => i.state === "overdue" || i.state === "soon";
   const need = p.items.filter((i) => now(i) && !i.checks.length);
-  const insp = p.inspection && now(p.inspection);
+  const insp = p.inspection && (p.started || now(p.inspection));
   const unknown = p.items.filter((i) => i.state === "unknown").length;
   const go = () => { historyCar = p.gid; renderHistory(); };
   return el("div", { class: "due-car" }, el("div", { class: "due-car-head" }, el("h3", { class: "hs-year", text: p.name }),

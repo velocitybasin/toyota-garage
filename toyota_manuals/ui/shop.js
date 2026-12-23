@@ -507,8 +507,8 @@ function jobMenu(btn, j) {
     ["Delete job", () => deleteJobs([j.id])],
   ]);
 }
-async function deleteJobs(ids) {
-  const names = jobs.filter((j) => ids.includes(j.id)).map((j) => j.name);
+async function deleteJobs(ids, open) {          // open: the job whose page this is, which may be an inspection
+  const names = (open ? [open] : jobs.filter((j) => ids.includes(j.id))).map((j) => j.name);
   if (!names.length) return;
   if (ids.length > 1 && !window.confirm("Delete " + ids.length + " jobs with their photos?")) return;
   try {
@@ -517,7 +517,14 @@ async function deleteJobs(ids) {
     if (ids.includes(jobOpen)) jobOpen = null;
     undoToast(ids.length === 1 ? "Deleted \u201c" + names[0] + "\u201d." : ids.length + " jobs deleted.", token, again());
   } catch (e) { toast(e.message); }
-  renderJobs(); navCounts();
+  if (open) leaveJob(open); else renderJobs();
+  navCounts();
+}
+function leaveJob(j) {          // back to where it's listed: an inspection to the car's Maintenance page, the rest to Jobs
+  jobOpen = null;
+  if (!j.inspection) return renderJobs();
+  historyCar = j.gid || ""; historyTab = "due";
+  show("history");
 }
 function drawJobBar() {
   const n = jobPicked.size;
@@ -547,7 +554,7 @@ async function finishJobs(list, after) {
     $("fj-miles").placeholder = c && c.mileage ? "Last known: " + Number(String(c.mileage).replace(/[^0-9]/g, "")).toLocaleString() : "Optional";
   }
   finishing = { list, after };
-  $("fj-title").textContent = list.length > 1 ? "Finish " + list.length + " jobs" : list[0].status === "done" ? "Parts used" : "Finish job";
+  $("fj-title").textContent = one && one.inspection ? "Finish inspection" : list.length > 1 ? "Finish " + list.length + " jobs" : list[0].status === "done" ? "Parts used" : "Finish job";
   $("fj-save").textContent = list.every((j) => j.status === "done") ? "Save" : "Mark done";
   $("fj-parts").replaceChildren(...list.filter((j) => loose(j).length).flatMap((j) => [
     list.length > 1 ? el("h4", { text: j.name }) : null,
@@ -586,6 +593,7 @@ async function openJob(id) {
   try { j = await call("job", id); } catch (e) { toast(e.message); return; }
   if (!j) { jobOpen = null; return renderJobs(); }
   $("jobs-home").hidden = true;
+  if (view === "jobs") for (const b of document.querySelectorAll(".nav-item")) b.classList.toggle("active", b.dataset.view === (j.inspection ? "history" : "jobs"));
   const page = $("job-page");
   page.hidden = false;
   const save = async (values) => { try { await call("update_job", id, values); } catch (e) { toast(e.message); } };
@@ -616,17 +624,17 @@ async function openJob(id) {
   const statusBtn = el("button", { class: "status-pill status-btn " + j.shown_status, title: "Change the status", "data-menu": "1", "aria-haspopup": "menu",
     text: JOB_STATUS[j.shown_status] + " ▾", onclick: (e) => popupMenu(e.currentTarget, [
       ["Planned", () => setStatus("planned")], ["In progress", () => (j.status === "done" ? reopenJob(j) : setStatus("in_progress"))],
-      ["Done", () => { if (j.status !== "done") finishJobs([j], () => openJob(id)); }]]
+      ["Done", () => { if (j.status !== "done") finishJobs([j], () => (j.inspection ? leaveJob(j) : openJob(id))); }]]
       .map(([label, fn]) => [(label === JOB_STATUS[j.status === "waiting" ? "planned" : j.status] ? "✓ " : "") + label, fn])) });
 
   const head = el("div", { class: "jd-head" },
-    el("button", { class: "btn ghost small", text: "‹ All jobs", onclick: () => { jobOpen = null; renderJobs(); } }),
+    el("button", { class: "btn ghost small", text: j.inspection ? "‹ Maintenance" : "‹ All jobs", onclick: () => leaveJob(j) }),
     el("div", { class: "job-title-row" }, name, statusBtn,
       j.status === "done" ? el("button", { class: "btn", text: "Reopen", onclick: () => reopenJob(j) })
-                          : el("button", { class: "btn primary", text: "Mark done", onclick: () => finishJobs([j], () => openJob(id)) }),
-      el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [["Delete job", () => deleteJobs([id])]]) }, svgIcon(ICONS.more))),
+                          : el("button", { class: "btn primary", text: "Mark done", onclick: () => finishJobs([j], () => (j.inspection ? leaveJob(j) : openJob(id))) }),
+      el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [[j.inspection ? "Delete inspection" : "Delete job", () => deleteJobs([id], j)]]) }, svgIcon(ICONS.more))),
     el("div", { class: "job-fields" },
-      el("label", {}, "Car", carSel), el("label", {}, "Category", catSel),
+      j.inspection ? null : el("label", {}, "Car", carSel), j.inspection ? null : el("label", {}, "Category", catSel),
       el("label", {}, "Mileage", miles), el("label", {}, j.status === "done" ? "Done on" : "Planned for", when)));
   if (j.shown_status === "waiting") head.append(el("div", { class: "note-bar", text: j.part_counts.ordered + " part" + (j.part_counts.ordered > 1 ? "s are" : " is") + " ordered. When you set " + (j.part_counts.ordered > 1 ? "them" : "it") + " to On hand, the job goes back to " + JOB_STATUS[j.status].toLowerCase() + "." }));
   const unused = j.status === "done" ? (j.parts || []).filter((p) => p.status === "stock" || p.status === "received").length : 0;

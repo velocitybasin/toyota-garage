@@ -159,6 +159,9 @@ class ThroughTheApp(_Base):
         self.call("schedule_use", self.gid, "normal")
         job = self.call("start_inspection", self.gid)
         self.assertEqual(self.call("start_inspection", self.gid), job)          # still open
+        self.assertEqual(self.call("jobs"), [])                 # it stays out of Jobs, and on the Maintenance page
+        self.assertEqual(self.call("maintenance", self.gid)[0]["started"]["id"], job)
+        self.assertEqual(sum(c["jobs_open"] for c in self.call("cars")), 0)
         steps = self.call("job", job)["checklist"]
         self.assertTrue(all(s["hint"] for s in steps))
         steps[0].update(done=True, found="abc")
@@ -166,6 +169,8 @@ class ThroughTheApp(_Base):
         self.assertEqual(self.call("job", job)["checklist"][0]["found"], "abc")
         self.call("finish_jobs", {job: []}, {job: {"completed": datetime.date.today().isoformat(), "mileage": "185000"}})
         self.assertEqual((self.item("brakes")["state"], self.item("oil")["state"]), ("ok", "unknown"))
+        self.assertIsNone(self.call("maintenance", self.gid)[0]["started"])
+        self.assertEqual(self.call("history", self.gid)[0]["name"], "Inspection")
         self.assertNotEqual(self.call("start_inspection", self.gid), job)
 
     def test_your_own_item(self):
