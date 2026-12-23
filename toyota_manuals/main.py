@@ -716,6 +716,10 @@ class Api:
 
     # ---- search ----
     @result
+    def search_manual(self, car_id, nav, q, apart=False, offset=0):
+        return self._core.search.manual(q, car_id, nav, apart=bool(apart), offset=int(offset or 0))
+
+    @result
     def search(self, q, car_id, kind, offset, system=None):
         r = self._core.search.query(q, car_id or None, kind or None, offset=int(offset or 0), system=system or None)
         r["indexing"] = bool(self._core.search.progress)

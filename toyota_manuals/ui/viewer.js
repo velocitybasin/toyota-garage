@@ -95,8 +95,8 @@ const SHOP_CSS = "html { filter: invert(.9) hue-rotate(180deg); background: #fff
 // section of the manual.
 const NAV_CSS = `
   body { font: 13.5px/1.4 "Segoe UI", system-ui, sans-serif; background: #f6f7f9; color: #1d2330; margin: 0; }
-  body > a.nav-link[target=_top] { display: inline-block; padding: 10px 14px 4px; color: #5b6475; font-size: 14px; text-decoration: none; }
-  body > a.nav-link[target=_top]:hover { color: #c8102e; }
+  /* the site's own "< Home" lists every manual of every car: the toolbar's Home is the one to use here */
+  body > a.nav-link[target=_top] { display: none; }
   #tis-search { padding: 6px 12px 10px !important; position: sticky; top: 0; background: #f6f7f9; z-index: 2; border-bottom: 1px solid #e3e6eb; }
   #tis-search input { border-radius: 8px; border: 1px solid #cfd4dc; padding: 6px 10px; font-size: 14px; }
   #tis-menu { padding: 6px 6px 30px; }
@@ -113,12 +113,35 @@ const NAV_CSS = `
   #tis-menu a.nav-link[target=manual_frame] { color: #3b4352; }
   #tis-menu a.nav-link[target=manual_frame] i { display: none; }
   #tis-menu a.nav-link.tm-here { background: #fde8eb; color: #c8102e; font-weight: 600; }
-  #tis-search-results { padding: 0 8px; }
-  #tm-tools { display: flex; gap: 6px; align-items: center; padding: 8px 12px 2px; }
-  #tm-filter { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 9px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; }
-  #tm-tools button { font: inherit; font-size: 13px; border: 1px solid #cfd4dc; background: #fff; color: #3b4352; border-radius: 7px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
-  #tm-tools button:hover { border-color: #c8102e; color: #c8102e; }
-  #tm-none { padding: 6px 14px; color: #7a8394; font-size: 14px; }
+  #tm-search { padding: 10px 12px; position: sticky; top: 0; background: #f6f7f9; z-index: 2; border-bottom: 1px solid #e3e6eb; }
+  #tm-search input, #tm-filter { font: inherit; font-size: 14px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; color: #1d2330; }
+  #tm-search input { width: 100%; box-sizing: border-box; padding: 7px 10px; }
+  #tm-search input:focus, #tm-filter:focus { outline: 2px solid #c8102e; outline-offset: -1px; }
+  /* results take the place of the contents until the search is cleared */
+  body.tm-searching #tm-tools, body.tm-searching #tm-none, body.tm-searching #tis-menu { display: none; }
+  #tis-search-results:not([style*="none"]) ~ #tm-tools, #tis-search-results:not([style*="none"]) ~ #tm-none,
+  #tis-search-results:not([style*="none"]) ~ #tis-menu { display: none; }
+  #tis-search-results { padding: 8px; }
+  #tm-results { padding: 8px 8px 30px; }
+  #tm-results:empty { display: none; }
+  .tm-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 2px 6px 8px; color: #535a66; font-size: 13.5px; }
+  .tm-bar b { color: #1d2330; font-weight: 650; }
+  .tm-link { font: inherit; font-size: 13.5px; border: 0; background: none; color: #c8102e; padding: 2px 0; cursor: pointer; white-space: nowrap; }
+  .tm-link:hover { text-decoration: underline; }
+  .tm-hit { display: block; padding: 8px; border-radius: 8px; color: #1d2330; text-decoration: none; border-left: 3px solid transparent; }
+  .tm-hit:hover { background: #e8ebf0; color: #1d2330; text-decoration: none; }
+  .tm-hit.on { background: #fde8eb; border-left-color: #c8102e; }
+  .tm-hit b { display: block; font-size: 14px; font-weight: 600; }
+  .tm-hit small { display: block; font-size: 13px; color: #535a66; margin: 1px 0 2px; }
+  .tm-hit span { display: block; font-size: 13px; color: #3b4352; }
+  .tm-hit mark { background: #ffe58a; color: inherit; padding: 0; border-radius: 2px; }
+  .tm-more { display: block; width: 100%; margin: 8px 0; padding: 8px 10px; font: inherit; font-size: 13.5px; text-align: left; border: 1px solid #cfd4dc;
+    border-radius: 8px; background: #fff; color: #1d2330; cursor: pointer; }
+  .tm-more:hover { border-color: #c8102e; }
+  #tm-tools { display: flex; gap: 10px; align-items: center; padding: 10px 12px 2px; }
+  #tm-filter { flex: 1; min-width: 0; padding: 5px 9px; }
+  .tm-count { margin-left: auto; flex: none; font-size: 13px; font-weight: 600; color: #6b4e00; background: #ffeeb5; border-radius: 9px; padding: 0 7px; }
+  #tm-none { padding: 6px 14px 2px; color: #535a66; font-size: 13.5px; }
   .tm-hide { display: none !important; }
   #tis-menu a.nav-link[data-toggle] svg.tm-ico { width: 17px; height: 17px; flex: none; margin: 0 2px 0 0; fill: none; stroke: #c8102e;
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -171,9 +194,15 @@ function styleManual(d, st) {
   if (menu) {
     if (!d.tmNav) {
       d.tmNav = true;
-      const search = d.getElementById("tis-search");
-      if (search) menu.before(search);
       for (const a of menu.querySelectorAll("a.nav-link[data-toggle]")) a.textContent = cleanLabel(a.textContent);
+      // each name in one piece, so a highlighted word doesn't break the row up
+      for (const a of menu.querySelectorAll("a.nav-link")) {
+        const label = d.createElement("span");
+        label.className = "tm-label";
+        label.textContent = a.textContent.replace(/\s+/g, " ").trim();
+        for (const n of [...a.childNodes]) if (n.nodeType === 3) n.remove();
+        a.append(label);
+      }
       // an icon for each section at the top
       for (const a of menu.querySelectorAll(":scope > ul > ul > li > a.nav-link[data-toggle]")) {
         const svg = d.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -184,6 +213,8 @@ function styleManual(d, st) {
         a.prepend(svg);
       }
       navTools(d, menu);
+      setAll(d, menu, false);
+      navSearch(d, menu);
     }
     markHere(d);
     return NAV_CSS;
@@ -213,6 +244,7 @@ function styleManual(d, st) {
         card.querySelector("b").textContent = cleanLabel(a.textContent);
         card.querySelector("span").textContent = pages ? pages.toLocaleString() + " page" + (pages === 1 ? "" : "s") : "";
         card.addEventListener("click", () => {
+          if (navDoc.tmClear) navDoc.tmClear();
           const sec = navDoc.querySelector(a.getAttribute("href"));
           if (sec) sec.classList.add("show");
           a.classList.remove("collapsed");
@@ -229,20 +261,109 @@ function styleManual(d, st) {
   return "";
 }
 
-// Above the contents: find in the contents (not the whole manual), open all, close all
+// Search this manual: the results show right under the box, in place of the contents, until it's cleared.  It
+// asks the app, which finds the words side by side.  A manual the app hasn't indexed yet keeps the site's own box.
+async function navSearch(d, menu) {
+  const nav = d.location.pathname;
+  const tools = d.getElementById("tm-tools");
+  const own = d.getElementById("tis-search"), ownResults = d.getElementById("tis-search-results");
+  if (own) tools.before(own);
+  if (own && ownResults) own.after(ownResults);
+  let ready = false;
+  try { ready = !!api && (await call("search_manual", CAR, nav, "", false, 0)).indexed; } catch (e) { /* keep the site's box */ }
+  if (!ready) return;
+  if (own) own.remove();
+  if (ownResults) ownResults.remove();
+  const make = (tag, props, ...kids) => { const n = Object.assign(d.createElement(tag), props); n.append(...kids); return n; };
+  const input = make("input", { id: "tm-q", type: "search", placeholder: "Search this manual", autocomplete: "off" });
+  input.setAttribute("aria-label", "Search this manual");
+  const box = make("div", { id: "tm-search" }, input);
+  const list = make("div", { id: "tm-results" });
+  tools.before(box, list);
+  let seq = 0, timer = null;
+
+  const clear = () => {
+    seq++;
+    input.value = "";
+    list.replaceChildren();
+    d.body.classList.remove("tm-searching");
+    const here = menu.querySelector("a.tm-here");
+    if (here) here.scrollIntoView({ block: "center" }); else d.defaultView.scrollTo(0, 0);
+  };
+  d.tmClear = () => { if (d.body.classList.contains("tm-searching")) clear(); };
+  const hit = (x) => {
+    const a = make("a", { className: "tm-hit", href: x.page, target: "manual_frame" }, make("b", { textContent: x.title }));
+    if (x.section) a.append(make("small", { textContent: x.section.split(" · ")[0] }));
+    if (x.snippet) {
+      const s = make("span", {});
+      for (const part of x.snippet.split(/(\[\[.*?\]\])/)) s.append(part.startsWith("[[") ? make("mark", { textContent: part.slice(2, -2) }) : part);
+      a.append(s);
+    }
+    a.addEventListener("click", () => { for (const o of list.querySelectorAll(".tm-hit.on")) o.classList.remove("on"); a.classList.add("on"); });
+    return a;
+  };
+  const pages = (n) => n.toLocaleString() + (n === 1 ? " page" : " pages");
+
+  // a run of results into `into`, with a button for the next lot
+  async function run(q, apart, offset, into, my) {
+    const r = await call("search_manual", CAR, nav, q, apart, offset);
+    if (my !== seq) return null;
+    into.append(...r.results.map(hit));
+    const left = (apart ? r.apart : r.total) - offset - r.results.length;
+    if (left > 0 && r.results.length) {
+      const more = make("button", { className: "tm-more", textContent: "Show more (" + left.toLocaleString() + " left)" });
+      more.addEventListener("click", () => { more.remove(); run(q, apart, offset + r.results.length, into, my).catch(() => {}); });
+      into.append(more);
+    }
+    return r;
+  }
+  async function search() {
+    const q = input.value.trim(), my = ++seq;
+    if (!q) { clear(); return; }
+    const hits = make("div", {}), others = make("div", {});
+    let r;
+    try { r = await run(q, false, 0, hits, my); } catch (e) { r = undefined; }
+    if (r === null) return;
+    const said = make("span", {});
+    const back = make("button", { className: "tm-link", textContent: "Back to contents" });
+    back.addEventListener("click", clear);
+    if (!r) said.textContent = "Search isn't working. Try again.";
+    else said.append(make("b", { textContent: r.total ? pages(r.total) : "No pages" }), (r.total ? " with \u201c" : " say \u201c") + q.replace(/"/g, "") + "\u201d");
+    if (r && r.apart) {
+      const b = make("button", { className: "tm-more", textContent: "Show " + pages(r.apart) + " with these words apart" });
+      b.addEventListener("click", () => {
+        b.replaceWith(make("div", { className: "tm-bar" }, make("span", {}, make("b", { textContent: pages(r.apart) }), " with these words apart")));
+        run(q, true, 0, others, my).catch(() => {});
+      });
+      others.append(b);
+    }
+    list.replaceChildren(make("div", { className: "tm-bar" }, said, back), hits, others);
+    d.body.classList.add("tm-searching");
+    d.defaultView.scrollTo(0, 0);
+  }
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 250); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { clearTimeout(timer); clear(); }
+    if (e.key === "Enter") { clearTimeout(timer); search(); }
+  });
+}
+
+// Above the contents: find in the contents (not the whole manual), and one button to open or close every section
 function navTools(d, menu) {
   const box = d.createElement("div");
   box.id = "tm-tools";
   const input = d.createElement("input");
   input.id = "tm-filter"; input.type = "search"; input.placeholder = "Find in contents"; input.autocomplete = "off";
-  const open = d.createElement("button"); open.textContent = "Open all"; open.title = "Open every section";
-  const close = d.createElement("button"); close.textContent = "Close all"; close.title = "Close every section";
-  box.append(input, open, close);
+  input.title = "Find a page by its name in the list below";
+  const all = d.createElement("button"); all.className = "tm-link"; all.id = "tm-all";
+  const say = () => { all.textContent = menu.querySelector(".collapse.show") ? "Collapse all" : "Expand all"; };
+  box.append(input, all);
   menu.before(box);
-  const none = d.createElement("div"); none.id = "tm-none"; none.textContent = "Nothing in the contents matches."; none.hidden = true;
+  const none = d.createElement("div"); none.id = "tm-none"; none.hidden = true;
   menu.before(none);
-  open.addEventListener("click", () => setAll(d, menu, true));
-  close.addEventListener("click", () => { input.value = ""; filterNav(d, menu, ""); setAll(d, menu, false); });
+  all.addEventListener("click", () => setAll(d, menu, !menu.querySelector(".collapse.show")));
+  new d.defaultView.MutationObserver(say).observe(menu, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  say();
   let t = null;
   input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => filterNav(d, menu, input.value), 150); });
   input.addEventListener("keydown", (e) => { if (e.key === "Escape") { input.value = ""; filterNav(d, menu, ""); } });
@@ -256,8 +377,9 @@ function setOpen(a, sec, on) {
 function setAll(d, menu, on) {
   for (const a of menu.querySelectorAll("a.nav-link[data-toggle]")) setOpen(a, sectionOf(d, a), on);
 }
-function mark(a, q) {
-  // highlight the words found, keeping the link's icon
+function mark(link, q) {
+  // highlight the words found
+  const a = link.querySelector(".tm-label") || link;
   for (const m of [...a.querySelectorAll("mark")]) m.replaceWith(m.textContent);
   a.normalize();
   if (!q) return;
@@ -270,35 +392,48 @@ function mark(a, q) {
     break;
   }
 }
+// Only the sections with a match stay, closed, each with how many it has.  A few matches in all: they just show.
+const FEW = 12;
 function filterNav(d, menu, raw) {
   const q = raw.trim().toLowerCase();
   const leaves = [...menu.querySelectorAll("a[target=manual_frame]")];
   const toggles = [...menu.querySelectorAll("a.nav-link[data-toggle]")];
   for (const el of menu.querySelectorAll(".tm-hide")) el.classList.remove("tm-hide");
-  for (const a of [...leaves, ...toggles]) mark(a, q);
-  d.getElementById("tm-none").hidden = true;
-  if (!q) { setAll(d, menu, false); d.tmHere = null; markHere(d); return; }
+  for (const el of menu.querySelectorAll(".tm-count")) el.remove();
+  const none = d.getElementById("tm-none");
   const words = q.split(/\s+/).filter(Boolean);
-  const hits = (a) => { const t = a.textContent.toLowerCase(); return words.every((w) => t.includes(w)); };
-  const shown = new Set();
-  for (const a of leaves) if (hits(a)) shown.add(a); else (a.closest("li") || a).classList.add("tm-hide");
-  // a section stays when its name matches (all of it shows) or something in it does; deepest sections first
-  let any = shown.size > 0;
-  for (const a of toggles.reverse()) {
+  const text = new Map([...leaves, ...toggles].map((a) => [a, a.textContent.replace(/\s+/g, " ").toLowerCase()]));
+  // the words as typed, side by side, when the contents have them; else every word, anywhere in the name
+  const phrase = words.join(" ");
+  const together = words.length > 1 && [...text.values()].some((t) => t.includes(phrase));
+  const hits = (a) => together ? text.get(a).includes(phrase) : words.every((w) => text.get(a).includes(w));
+  for (const a of [...leaves, ...toggles]) mark(a, words.length && hits(a) ? (together ? phrase : words[0]) : "");
+  none.hidden = true;
+  if (!q) { setAll(d, menu, false); d.tmHere = null; markHere(d); return; }
+  const found = new Set(leaves.filter(hits));
+  const few = found.size + toggles.filter(hits).length <= FEW;
+  for (const a of leaves) if (!found.has(a)) (a.closest("li") || a).classList.add("tm-hide");
+  let named = 0;
+  for (const a of toggles.reverse()) {            // the deepest sections first
     const sec = sectionOf(d, a);
     const li = a.closest("li");
+    const n = sec ? [...sec.querySelectorAll("a[target=manual_frame]")].filter((x) => found.has(x)).length : 0;
+    const inside = n || (sec && sec.querySelector("a.nav-link[data-toggle].tm-named"));
+    a.classList.toggle("tm-named", hits(a));
     if (hits(a)) {
-      any = true;
-      if (sec) for (const x of sec.querySelectorAll(".tm-hide")) x.classList.remove("tm-hide");
-      setOpen(a, sec, true);
-      continue;
+      named++;
+      // its name matches: opening it shows all of it, unless only some of its pages match too
+      if (sec && !n) for (const x of sec.querySelectorAll(".tm-hide")) x.classList.remove("tm-hide");
+    } else if (!inside) {
+      if (li) li.classList.add("tm-hide");
+      if (sec) sec.classList.add("tm-hide");
     }
-    const inside = sec && [...sec.querySelectorAll("a[target=manual_frame], a.nav-link[data-toggle]")]
-      .some((x) => !x.closest(".tm-hide"));
-    if (inside) setOpen(a, sec, true);
-    else { setOpen(a, sec, false); if (li) li.classList.add("tm-hide"); if (sec) sec.classList.add("tm-hide"); }
+    setOpen(a, sec, !!inside && few);
+    if (n) { const c = d.createElement("span"); c.className = "tm-count"; c.textContent = n.toLocaleString(); a.append(c); }
   }
-  d.getElementById("tm-none").hidden = any;
+  none.textContent = found.size ? found.size.toLocaleString() + (found.size === 1 ? " page" : " pages") + " found" + (few ? "" : ". Open a section to see its pages.")
+    : named ? named + (named === 1 ? " section" : " sections") + " found" : "Nothing in the contents matches.";
+  none.hidden = false;
 }
 
 // mark the open page in the contents column and open the sections above it
@@ -337,10 +472,14 @@ function decorate() {
       d.tmHooked = true;
       // Links meant for the whole browser window (target=_top, ie: the wiring viewer's "< Home") stay in the viewer
       d.addEventListener("click", (e) => {
-        const a = e.target.closest && e.target.closest("a[target=_top], a[target=_blank]");
+        const a = e.target.closest && e.target.closest("a[href]");
         if (!a || !a.href) return;
         const u = new URL(a.href, d.baseURI);
         if (u.origin !== location.origin) return;
+        // a page's own "< Home" goes where the toolbar's Home goes, not to the site's list of every car
+        const siteHome = u.pathname === "/" || u.pathname === "/index.html";
+        if (siteHome && !u.hash) { e.preventDefault(); frame.src = HOME; return; }
+        if (a.target !== "_top" && a.target !== "_blank") return;
         e.preventDefault();
         if (u.pathname.toLowerCase().endsWith(".pdf") && a.target === "_blank") { frame.src = u.pathname; return; }
         frame.src = u.pathname + u.search + u.hash;
@@ -368,7 +507,7 @@ async function track() {
   current = now;
   document.title = (now.title || "Manual") + " — " + carName;
   if (inTab) window.parent.postMessage({ title: document.title }, "*");
-  $("v-title").textContent = now.title || (now.page === "/" || now.page === "/index.html" ? "All manuals" : now.page);
+  $("v-title").textContent = now.title || (now.page === "/" || now.page === "/index.html" ? "All manuals" : /\/index\.html$/.test(now.page) ? "Contents" : now.page);
   $("v-manual").textContent = [carName, now.manual].filter(Boolean).join(" › ");
   if (!pageChanged) return;
   const real = /^\/t3Portal\/(document|external)\//.test(now.page) && !/\/index\.html$|\/toc\.html$|\/main\.html$/.test(now.page);

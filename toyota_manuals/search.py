@@ -197,6 +197,23 @@ def build_match(text, expand=True):
         match = "(%s) NOT %s" % (match, n)
     return match, dtc, used
 
+
+def phrase_match(text):
+    """The FTS5 query for the words typed, side by side and in that order (the last may be half typed, or
+    another form: drain plug finds drain plugs).  None when nothing was typed, or something is left out (-word)"""
+    text = text.replace("\u2019", "'").replace("'", "")
+    if re.search(r"(^|\s)-\w", text):
+        return None
+    words = WORD_RE.findall(text)
+    if not words:
+        return None
+    if len(words) == 1:
+        return _term(words[0])
+    last = words[-1]
+    end = '"' if text.rstrip().endswith('"') or len(last) < 2 else '"*'
+    return '"%s%s' % (" ".join(words[:-1] + [last if end == '"' else stem(last)]), end)
+
+
 class Search:
     def __init__(self):
         self.path = os.path.join(settings_mod.app_dir(), "search.db")
@@ -338,6 +355,11 @@ class Search:
         if len(phrase) >= 4:
             order.append("(instr(lower(title), ?) > 0) DESC")
             order_args.append(phrase)
+        together = phrase_match(text)
+        if together and " " in together:
+            # then pages that say it word for word, ahead of those with the words here and there
+            order.append("(rowid IN (SELECT rowid FROM pages WHERE pages MATCH ?)) DESC")
+            order_args.append(together)
         with self.connect() as db:
             total = db.execute("SELECT count(*) FROM pages WHERE " + sql_where, args).fetchone()[0]
             rows = db.execute(
@@ -356,6 +378,41 @@ class Search:
                 "synonyms": [{"term": t, "also": a[:4]} for t, a in used],
                 "results": [{"title": r[0], "section": r[1], "car": r[2], "car_name": r[3], "manual": r[4], "kind": r[5],
                              "page": r[6], "system": r[7], "snippet": r[8]} for r in rows]}
+
+    def manual(self, text, car, nav, apart=False, limit=50, offset=0):
+        """Search one manual, strictly: pages with the words side by side, and with apart=True the pages that
+        have every word but only here and there.  nav: the web path of the manual's contents page.
+        Returns {"indexed", "total", "apart" (how many of the others), "results"}"""
+        toc = nav.strip("/").rsplit("/", 1)[0].lower() + "/toc.xml"
+        scope = "car = ? AND replace(lower(toc), '\\', '/') = ?"
+        where = [os.path.normcase(car), toc]
+        out = {"indexed": False, "total": 0, "apart": 0, "results": []}
+        with self.connect() as db:
+            if not db.execute("SELECT 1 FROM tocs WHERE " + scope, where).fetchone():
+                return out
+            out["indexed"] = True
+            exact = phrase_match(text)
+            every = build_match(text, expand=False)[0]
+            if not every:
+                return out
+            exact = exact or every
+            count = "SELECT count(*) FROM pages WHERE pages MATCH ? AND " + scope
+            out["total"] = db.execute(count, [exact] + where).fetchone()[0]
+            others = "rowid NOT IN (SELECT rowid FROM pages WHERE pages MATCH ?)"
+            if exact != every:
+                out["apart"] = db.execute(count + " AND " + others, [every] + where + [exact]).fetchone()[0]
+            sql = ("SELECT title, section, page, snippet(pages, 2, '[[', ']]', ' … ', 16) FROM pages "
+                   "WHERE pages MATCH ? AND " + scope)
+            args = [every if apart else exact] + where
+            if apart:
+                sql += " AND " + others
+                args.append(exact)
+            title = "title : (%s)" % (every if apart else exact)
+            sql += (" ORDER BY (rowid IN (SELECT rowid FROM pages WHERE pages MATCH ?)) DESC, "
+                    "bm25(pages, 8.0, 2.0, 1.0) LIMIT ? OFFSET ?")
+            for t, section, page, snip in db.execute(sql, args + [title, limit, offset]):
+                out["results"].append({"title": t, "section": section, "page": page, "snippet": snip})
+        return out
 
     def suggest(self, db, text):
         """'alternater' -> 'alternator': the typed words that aren't in any manual, swapped for the nearest
