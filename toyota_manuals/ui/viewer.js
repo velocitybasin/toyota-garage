@@ -375,8 +375,7 @@ async function track() {
   try {
     const info = await call("viewer_info", CAR, now.page);
     carName = info.car_name || carName;
-    $("v-fav").innerHTML = info.favorite ? "&#9733;" : "&#9734;";
-    $("v-fav").classList.toggle("on", info.favorite);
+    showBookmark(info.favorite);
     showNote(info.note);
     if (real) call("visit", CAR, now.page, now.title, now.manual);
   } catch (e) { /* ignore */ }
@@ -399,10 +398,14 @@ function lightbox(src) {
 $("v-back").addEventListener("click", () => { try { frame.contentWindow.history.back(); } catch (e) { /* ignore */ } });
 $("v-fwd").addEventListener("click", () => { try { frame.contentWindow.history.forward(); } catch (e) { /* ignore */ } });
 $("v-home").addEventListener("click", () => { frame.src = HOME; });
+function showBookmark(on) {
+  $("v-fav").classList.toggle("on", on);
+  $("v-fav").title = on ? "Bookmarked. Click to remove the bookmark" : "Bookmark this page";
+  $("v-fav").setAttribute("aria-pressed", on ? "true" : "false");
+}
 $("v-fav").addEventListener("click", async () => {
   const on = await call("toggle_favorite", CAR, current.page, current.title, current.manual);
-  $("v-fav").innerHTML = on ? "&#9733;" : "&#9734;";
-  $("v-fav").classList.toggle("on", on);
+  showBookmark(on);
   toast(on ? "Bookmarked." : "Bookmark removed.");
 });
 $("v-pin").addEventListener("click", async (e) => {

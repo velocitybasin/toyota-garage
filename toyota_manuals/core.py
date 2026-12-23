@@ -697,8 +697,8 @@ class Core:
                 for j in jobs))
         if not side:
             side = ("<section><h2>Tips</h2><ul class='tips'><li>Search every manual of this car from the box at the top.</li>"
-                    "<li>Use &#9734; to bookmark a page, and the pin to add it to a job.</li>"
-                    "<li>The moon turns the pages dark; A+ makes the text bigger.</li></ul></section>")
+                    "<li>Bookmark a page to find it again, or use Add to job to keep it with a repair.</li>"
+                    "<li>Dark turns the pages dark; Bigger makes the text larger.</li></ul></section>")
         year = (re.search(r"\b(19|20)\d\d\b", name) or re.search(r"\b(19|20)\d\d\b", g.get("year") or "") or [None])[0]
         hero_art = ("<div class='art photo' style=\"background-image:url('%s')\"></div>" % photo if photo else
                     "<div class='art'><svg viewBox='0 0 150 64'><path d='M8 46 L14 34 Q18 28 28 27 L46 25 L60 12 Q64 9 72 9 L112 9 Q120 9 124 15 L134 27 Q142 29 143 36 L143 46 Z'/>"

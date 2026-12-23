@@ -228,8 +228,7 @@ label.check input { margin-top: 3px; }
 .car-top { align-items: center; }
 .car-name { font-size: 14.5px; }
 .car-status { display: flex; align-items: center; gap: 6px; font-size: 12.5px; flex-wrap: wrap; }
-.car-status .car-meta::before { content: "·"; margin-right: 6px; }
-.car-status .car-meta:empty::before { content: none; }
+.car-status .car-meta { flex-basis: 100%; }
 .st-label { font-weight: 600; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; display: inline-block; }
 .dot.finished { background: var(--ok); } .dot.downloading { background: var(--info); }
@@ -446,3 +445,7 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .car-filter-bar { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 8px 8px 8px 14px; background: var(--info-soft); border-radius: 9px; }
 .car-filter-bar > span { flex: 1; min-width: 0; }
 #jobs-car { max-width: 190px; }
+
+.jobs-btn { display: inline-flex; align-items: center; gap: 6px; border-color: var(--input-line); font-weight: 600; white-space: nowrap; }
+.jobs-btn .ico { width: 15px; height: 15px; }
+.jobs-btn:hover { border-color: var(--red); color: var(--red); }

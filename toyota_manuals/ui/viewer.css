@@ -9,7 +9,7 @@ body.viewer { flex-direction: column; overflow: hidden; }
 .crumbs { flex: 1; min-width: 0; line-height: 1.25; }
 .crumb-manual { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumb-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vsearch { position: relative; width: 280px; }
+.vsearch { position: relative; flex: 0 1 200px; min-width: 140px; }
 .vsearch input { width: 100%; font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--input-line); background: var(--input); color: var(--ink); }
 .vresults { position: absolute; top: 38px; right: 0; width: 460px; max-height: 70vh; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.2); padding: 6px; z-index: 5; }
 .vresults .hit { margin-bottom: 4px; }
@@ -32,3 +32,17 @@ body.viewer { flex-direction: column; overflow: hidden; }
 .tb svg { width: 19px; height: 19px; display: block; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tb.home { display: inline-flex; align-items: center; gap: 7px; margin-left: 4px; padding: 0 12px 0 10px; font-size: 13px; font-weight: 600; border: 1px solid var(--input-line); background: var(--input); }
 .tb.home:hover { background: var(--hover); border-color: var(--red); color: var(--red); }
+
+/* the page's tools: an icon over its name */
+.tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 50px; height: 46px; padding: 0 5px; }
+.tool svg { margin: 0; width: 20px; height: 20px; stroke-width: 1.8; }
+.tool .glyph { line-height: 20px; height: 20px; font-weight: 600; }
+.tool > span:not(.dot) { font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
+.tool:hover > span:not(.dot) { color: var(--ink); }
+.tool.on > span:not(.dot) { color: var(--red); font-weight: 600; }
+.tool .dot { top: 4px; right: 11px; }
+#v-fav.on svg { fill: currentColor; }
+.group { flex: none; }
+.group.sep { border-left: 1px solid var(--line); padding-left: 8px; }
+.tb:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+@media (max-width: 860px) { .tool { min-width: 34px; height: 34px; } .tool > span:not(.dot) { display: none; } .tool .dot { right: 5px; } }

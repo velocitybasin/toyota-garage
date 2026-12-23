@@ -19,15 +19,15 @@
     <div id="v-results" class="vresults" hidden></div>
   </div>
   <div class="group">
-    <button class="tb" id="v-fav" title="Bookmark this page">&#9734;</button>
-    <button class="tb" id="v-pin" title="Add to job">&#128204;</button>
-    <button class="tb" id="v-notes" title="Notes and photos">&#128221;<span id="v-note-dot" class="dot" hidden></span></button>
-    <button class="tb" id="v-print" title="Print or save this page as a PDF (Ctrl+P)">&#128424;</button>
+    <button class="tb tool" id="v-fav" title="Bookmark this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12V20.5l-6-4.5-6 4.5z"/></svg><span>Bookmark</span></button>
+    <button class="tb tool" id="v-pin" title="Add this page to a job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM8 7V4h8v3M12 10.5v6M9 13.5h6"/></svg><span>Add to job</span></button>
+    <button class="tb tool" id="v-notes" title="Notes and photos for this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4M9 12h6M9 16h6"/></svg><span>Notes</span><span id="v-note-dot" class="dot" hidden></span></button>
+    <button class="tb tool" id="v-print" title="Print or save this page as a PDF (Ctrl+P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/></svg><span>Print</span></button>
   </div>
-  <div class="group">
-    <button class="tb" id="v-smaller" title="Smaller text">A&#8722;</button>
-    <button class="tb" id="v-bigger" title="Bigger text">A+</button>
-    <button class="tb" id="v-shop" title="Dark pages (A− and A+ change the text size)">&#127769;</button>
+  <div class="group sep">
+    <button class="tb tool" id="v-smaller" title="Smaller text"><b class="glyph" style="font-size:13px" aria-hidden="true">A−</b><span>Smaller</span></button>
+    <button class="tb tool" id="v-bigger" title="Bigger text"><b class="glyph" style="font-size:18px" aria-hidden="true">A+</b><span>Bigger</span></button>
+    <button class="tb tool" id="v-shop" title="Dark pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><span>Dark</span></button>
   </div>
 </div>
 <div id="stage">

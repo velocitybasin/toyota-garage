@@ -44,6 +44,7 @@ function svgIcon(d, cls) {
   return s;
 }
 const ICONS = {
+  jobs: "M3 7h18v13H3zM8 7V4h8v3M3 12h18",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7",
   wrench: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z",
@@ -123,11 +124,10 @@ function carButtons(c, st) {
   if (c.has_manuals) out.push(el("button", { class: "btn primary small", text: "Open manuals", disabled: !c.has_site, onclick: () => openCar(c) }));
   else out.push(el("button", { class: "btn small", text: "Get manuals…", onclick: () => getManuals(c) }));
   if (st === "incomplete") out.push(el("button", { class: "btn small", text: "Resume", onclick: () => resumeCar(c) }));
-  out.push(el("button", { class: "btn ghost small", title: "Jobs for this car", text: c.jobs_open ? c.jobs_open + " open job" + (c.jobs_open > 1 ? "s" : "") : "Jobs",
-    onclick: () => {
+  out.push(el("button", { class: "btn small jobs-btn", title: "Jobs for this car", onclick: () => {
       jobsCar = c.gid; jobsCat = ""; jobsTab = c.jobs_open ? "open" : "all"; $("jobs-filter").value = "";
       show("jobs");
-    } }));
+    } }, svgIcon(ICONS.jobs), c.jobs_open ? c.jobs_open + " open job" + (c.jobs_open > 1 ? "s" : "") : "Jobs"));
   return out;
 }
 

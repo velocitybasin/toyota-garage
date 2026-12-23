@@ -737,7 +737,7 @@ async function renderSaved() {
   const list = d[savedTab] || [];
   const box = $("saved-list");
   if (!list.length) {
-    box.replaceChildren(el("div", { class: "empty small-empty", text: { favorites: "Bookmark a page with ☆ in the manual viewer and it shows up here.",
+    box.replaceChildren(el("div", { class: "empty small-empty", text: { favorites: "Click Bookmark on a page in the manual viewer and it shows up here.",
       notes: "Pages you add a note or photo to show up here." }[savedTab] }));
     return;
   }
