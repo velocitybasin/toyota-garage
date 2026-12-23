@@ -125,7 +125,7 @@ function renderCars() {
 
 function carButtons(c, st) {
   const out = [];
-  if (c.has_manuals) out.push(el("button", { class: "btn primary small", text: "Open manuals", disabled: !c.has_site, onclick: () => openCar(c) }));
+  if (c.has_manuals) out.push(el("button", { class: "btn small open-btn", disabled: !c.has_site, onclick: () => openCar(c) }, svgIcon(ICONS.book), "Open manuals"));
   else out.push(el("button", { class: "btn small", text: "Get manuals…", onclick: () => getManuals(c) }));
   if (st === "incomplete") out.push(el("button", { class: "btn small", text: "Resume", onclick: () => resumeCar(c) }));
   out.push(el("button", { class: "btn small jobs-btn", title: "Jobs for this car", onclick: () => {

@@ -89,7 +89,7 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
 .pill.queued, .pill.incomplete, .pill.paused { color: var(--warn); background: var(--warn-soft); }
 .pill.login, .pill.error, .pill.gaps { color: var(--danger); background: var(--danger-soft); }
 .car-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
-.car-actions .btn.primary { flex: 1; }
+.car-actions .open-btn { flex: 1; justify-content: center; }
 .mini-bar, .bar.thin { height: 5px; background: var(--hover); border-radius: 4px; overflow: hidden; }
 .mini-bar div, .bar.thin div { height: 100%; background: var(--red); transition: width .4s; }
 
@@ -239,12 +239,15 @@ label.check input { margin-top: 3px; }
 .car-actions { padding-top: 6px; align-items: center; }
 .car-actions .btn.small { padding: 4px 10px; }
 .cars-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.car-row { display: grid; grid-template-columns: 76px minmax(160px, 1.6fr) minmax(120px, 1fr) minmax(140px, 1fr) auto; gap: 14px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+.cars-list { display: grid; grid-template-columns: 76px minmax(130px, 1.6fr) minmax(max-content, .8fr) minmax(100px, 1.2fr) auto; column-gap: 14px; }
+.car-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
 .car-row:first-child { border-top: 0; }
 .car-row .car-art { height: 44px; border-radius: 7px; padding: 0; }
-.car-row .car-art svg { width: 66px; height: 30px; right: 5px; bottom: 3px; }
+.car-row .car-art svg { width: calc(100% - 10px); height: 30px; right: 5px; bottom: 3px; }
 .car-row .car-year { display: none; }
 .car-row .car-actions { margin: 0; padding: 0; }
+.car-row .car-actions .btn { flex: none; } .car-row .car-actions .btn:first-child { min-width: calc(134px * var(--ts)); justify-content: center; }
+.car-row .car-actions .jobs-btn { flex: 1; justify-content: center; } .cars-list > .pad { grid-column: 1 / -1; }
 .car-row .car-status .car-meta { display: none; }
 
 /* recent */
@@ -326,7 +329,9 @@ input.plain:hover, input.plain:focus { border-color: var(--input-line); backgrou
 .q-help { margin: 6px 0 2px; }
 .mine { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 6px; }
 .mine > div:only-child { grid-column: 1 / -1; }
-@media (max-width: 980px) { .job-cols, .mine { grid-template-columns: 1fr; } .car-row { grid-template-columns: 60px 1fr auto; } .car-row > .car-status, .car-row > .car-meta { display: none; } }
+@media (max-width: 980px) { .job-cols, .mine { grid-template-columns: 1fr; } }
+@media (max-width: 1120px) { .cars-list { grid-template-columns: 76px minmax(130px, 1fr) max-content auto; } .car-row > .car-meta { display: none; } }
+@media (max-width: 1020px) { .cars-list { grid-template-columns: 60px 1fr auto; } .car-row > .car-status { display: none; } }
 
 /* text you can select and copy (the window allows selection; the app's chrome doesn't) */
 body { user-select: none; }
@@ -447,9 +452,9 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .car-filter-bar > span { flex: 1; min-width: 0; }
 #jobs-car { max-width: 190px; }
 
-.jobs-btn { display: inline-flex; align-items: center; gap: 6px; border-color: var(--input-line); font-weight: 600; white-space: nowrap; }
-.jobs-btn .ico { width: 15px; height: 15px; }
-.jobs-btn:hover { border-color: var(--red); color: var(--red); }
+.jobs-btn, .open-btn { display: inline-flex; align-items: center; gap: 6px; border-color: var(--input-line); font-weight: 600; white-space: nowrap; }
+.jobs-btn .ico, .open-btn .ico { width: 15px; height: 15px; }
+.jobs-btn:hover, .open-btn:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
 /* a table too wide for a small window with large text scrolls on its own, not the page */
 .jobs-table, #parts-table { overflow-x: auto; }
 .brand { white-space: nowrap; }
