@@ -634,10 +634,9 @@ class Core:
         (("pdf",), "M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6", "Whole manuals as PDF files"),
     )
 
-    def _car_home_html(self, car, links, extra):
+    def _car_home_html(self, car, links, extra, g):
         import html as h
         esc = lambda t: h.escape(str(t or ""), True)
-        g = self.garage.by_manuals(car.path) or {}
         ud = self.userdata
         name = g.get("name") or car.name
         photo = ud.photo_data(g.get("photo")) if g.get("photo") else None
@@ -660,10 +659,10 @@ class Core:
                     % (esc(href), icon, esc(title), "<small>%s</small>" % esc(desc) if desc else ""))
         cards = "".join(card(hr, t) for hr, t in links + extra) or "<p class='muted'>No manuals of this car were found.</p>"
 
-        k = os.path.normcase(car.path)
+        k = os.path.normcase(g["id"] if g.get("shares") else car.path)
         recent = [r for r in ud.data.get("recent", []) if os.path.normcase(r.get("car", "")) == k][:6]
         favs = [r for r in ud.data.get("favorites", []) if os.path.normcase(r.get("car", "")) == k][:6]
-        jobs = [ud.job_view(j) for j in ud.data.get("jobs", []) if j.get("car") in (g.get("id"), car.path) and j.get("car")]
+        jobs = [ud.job_view(j) for j in ud.data.get("jobs", []) if j.get("car") in (g.get("id"), None if g.get("shares") else car.path) and j.get("car")]
         jobs = [j for j in jobs if j["status"] != "done"][:5]
 
         def label(r):
@@ -738,9 +737,9 @@ for (const b of document.querySelectorAll("[data-job]")) {
 </script></body></html>""" % {"title": esc(name), "art": hero_art, "year": esc(year or ""), "name": esc(name),
                            "facts": "".join("<span>%s</span>" % esc(f) for f in facts), "cards": cards, "shared": shared, "side": side}
 
-    def car_home(self, car):
+    def car_home(self, car, gcar=None):
         """For a car in a combined site: a front page with only its manuals (the site's own index.html lists
-        every car).  Returns its path on the car's server"""
+        every car).  gcar: the garage car it's for, when two share these manuals.  Returns its path on the car's server"""
         import hashlib, html as html_mod, urllib.parse
         links, seen = [], set()
         try:
@@ -780,10 +779,11 @@ for (const b of document.querySelectorAll("[data-job]")) {
         extra = []
         if os.path.isfile(os.path.join(car.site, "PDFs", "index.html")):
             extra.append(("/PDFs/index.html", "PDFs"))
-        page = self._car_home_html(car, links, extra)
+        gcar = gcar or self.garage.by_manuals(car.path) or {}
+        page = self._car_home_html(car, links, extra, gcar)
         folder = os.path.join(settings_mod.app_dir(), "carhomes")
         os.makedirs(folder, exist_ok=True)
-        name = hashlib.sha1(os.path.normcase(car.path).encode("utf-8")).hexdigest()[:16] + ".html"
+        name = hashlib.sha1((gcar["id"] if gcar.get("shares") else os.path.normcase(car.path)).encode("utf-8")).hexdigest()[:16] + ".html"
         with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
             fh.write(page)
         return "/__carhome/" + name

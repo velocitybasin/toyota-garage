@@ -75,18 +75,34 @@ class Api:
             raise login.LoginError("That car isn't in the garage any more.")
         return g
 
+    def _path(self, car_id):
+        """The manuals path for a car's id: its own, or the one it shares with another car"""
+        g = self._core.garage.get(car_id) if car_id else None
+        return g["manuals"] if g and g.get("manuals") else car_id
+
+    def _used(self, g):
+        """Has anything been recorded for this garage car?"""
+        ud = self._core.userdata
+        return (any(g.get(k) for k in ("vin", "plate", "mileage", "notes", "purchased"))
+                or any(j.get("car") in (g["id"], g.get("manuals")) for j in ud.data["jobs"])
+                or any(g["id"] in (p.get("fits") or []) for p in ud.inventory()))
+
     def _car_out(self, g, lc):
         ud = self._core.userdata
+        # what its recent pages, bookmarks and notes are kept under
+        key = g["id"] if g.get("shares") else g.get("manuals")
         owners = g.get("owners") or []
         out = {"gid": g["id"], "name": g.get("name") or (lc.name if lc else "Car"), "make": g.get("make", ""),
                "model": g.get("model", ""), "year": g.get("year", ""), "icon": g.get("icon", ""), "hue": g.get("hue", ""),
                "photo": ud.photo_data(g.get("photo")), "vin": g.get("vin", ""), "mileage": g.get("mileage", ""),
                "owner": owners[-1].get("name") if owners else "", "owners": len(owners), "added_car": g.get("added", ""),
-               "has_manuals": lc is not None, "manuals_path": g.get("manuals", "")}
-        jobs = [j for j in ud.data["jobs"] if j.get("car") in (g["id"], g.get("manuals")) and j.get("car")]
+               "has_manuals": lc is not None, "manuals_path": g.get("manuals", ""),
+               "shared_with": [c.get("name", "Car") for c in self._core.garage.all_by_manuals(g["manuals"]) if c is not g]
+               if g.get("manuals") else []}
+        jobs = [j for j in ud.data["jobs"] if j.get("car") in (g["id"], key) and j.get("car")]
         out["jobs_open"] = sum(1 for j in jobs if ud.job_view(j)["status"] != "done")
         out["jobs_total"] = len(jobs)
-        last = next((r for r in ud.data["recent"] if g.get("manuals") and os.path.normcase(r["car"]) == os.path.normcase(g["manuals"])), None)
+        last = next((r for r in ud.data["recent"] if key and os.path.normcase(r["car"]) == os.path.normcase(key)), None)
         out["last_opened"] = last["time"] if last else None
         if lc is not None:
             try:
@@ -96,7 +112,7 @@ class Api:
                 out.update(info)
             except Exception as e:
                 out.update(status="error", error=str(e), kinds=[])
-            out["id"] = lc.path
+            out["id"] = g["id"] if g.get("shares") else lc.path
         else:
             out.update(id=g["id"], status="nomanuals", kinds=[], manual_titles=[])
             if g.get("manuals"):
@@ -124,7 +140,7 @@ class Api:
     @result
     def detach_manuals(self, car_id):
         g = self._gcar(car_id)
-        if g.get("manuals"):
+        if g.get("manuals") and len(self._core.garage.all_by_manuals(g["manuals"])) < 2:
             self._core.remove_car(g["manuals"], False)
         self._core.garage.detach(g["id"])
         return True
@@ -134,8 +150,28 @@ class Api:
         """After Get manuals: link the car just downloaded or imported to this garage car"""
         self._garage()
         self._core.library.unhide(path)
-        self._core.garage.attach(gid, path)
+        self._core.garage.attach(gid, path, self._used)
         return True
+
+    @result
+    def share_manuals(self, car_id, with_id):
+        """Two of the same car: this one opens the manuals the other already has"""
+        g, other = self._gcar(car_id), self._gcar(with_id)
+        if self._core.garage.share(g["id"], other["id"]) is None:
+            raise login.LoginError("Those manuals can't be shared with this car.")
+        return True
+
+    @result
+    def add_same_car(self, car_id, name):
+        """Another car just like this one: its own garage entry, on the same manuals"""
+        g = self._gcar(car_id)
+        name = (name or "").strip()
+        if not name:
+            raise login.LoginError("Type a name for the other car.")
+        new = self._core.garage.add(dict({k: g.get(k) for k in ("make", "model", "year", "engine", "icon")}, name=name))
+        if g.get("manuals"):
+            self._core.garage.share(new["id"], g["id"])
+        return new["id"]
 
     @result
     def settings(self):
@@ -225,7 +261,7 @@ class Api:
         path = self._core.add_car(name, make, model, year, sections, docs, extras)
         self._garage()
         if gid:
-            self._core.garage.attach(gid, path)
+            self._core.garage.attach(gid, path, self._used)
         else:
             g = self._core.garage.by_manuals(path)
             if g is not None:
@@ -236,23 +272,23 @@ class Api:
     @result
     def resume_car(self, car_id):
         self._core.paused = False
-        self._core.enqueue(car_id)
+        self._core.enqueue(self._path(car_id))
         return True
 
     @result
     def refresh_car(self, car_id):
         self._core.paused = False
-        self._core.enqueue(car_id, refresh=True)
+        self._core.enqueue(self._path(car_id), refresh=True)
         return True
 
     @result
     def remove_from_queue(self, car_id):
-        self._core.dequeue(car_id)
+        self._core.dequeue(self._path(car_id))
         return True
 
     @result
     def move_up(self, car_id):
-        self._core.move_up(car_id)
+        self._core.move_up(self._path(car_id))
         return True
 
     @result
@@ -275,7 +311,7 @@ class Api:
         dst = self._core.import_car(path, copy)
         if gid and not library.is_combined_site(path):
             self._garage()
-            self._core.garage.attach(gid, dst)
+            self._core.garage.attach(gid, dst, self._used)
         return dst
 
     @result
@@ -299,7 +335,9 @@ class Api:
     @result
     def remove_car(self, car_id, delete_files=False):
         g = self._gcar(car_id)
-        if g.get("manuals") and self._core.library.get(g["manuals"]) is not None:
+        # the manuals stay when another car still uses them
+        if g.get("manuals") and len(self._core.garage.all_by_manuals(g["manuals"])) < 2 \
+                and self._core.library.get(g["manuals"]) is not None:
             self._core.remove_car(g["manuals"], bool(delete_files))
         self._core.garage.remove(g["id"])
         return True
@@ -338,7 +376,7 @@ class Api:
 
     @result
     def unlink_car(self, car_id):
-        self._core.library.unlink(car_id)
+        self._core.library.unlink(self._path(car_id))
         return True
 
     @result
@@ -352,21 +390,23 @@ class Api:
     def open_car(self, car_id):
         return self.open_page.__wrapped__(self, car_id, "")
 
-    def _viewer_url(self, car, page):
+    def _viewer_url(self, car, page, car_id):
         import urllib.parse
+        g = self._core.garage.get(car_id) or {}
+        key = g["id"] if g.get("shares") else car.path          # what its bookmarks, notes and jobs go by
         port = self._core.serve(car.site)
-        home = self._core.car_home(car)
-        q = urllib.parse.urlencode({"car": car.path, "name": car.name, "page": page or home, "home": home})
+        home = self._core.car_home(car, g)
+        q = urllib.parse.urlencode({"car": key, "name": g.get("name") or car.name, "page": page or home, "home": home})
         return "http://127.0.0.1:%d/__app/viewer.html?%s" % (port, q)
 
     @result
     def viewer_url(self, car_id, page=""):
         """The manual viewer's address for a car, for a tab in the main window"""
         car = self._viewer_car(car_id)
-        return {"url": self._viewer_url(car, page), "name": car.name, "id": car_id}
+        return {"url": self._viewer_url(car, page, car_id), "name": self._car_name(car_id), "id": car_id}
 
     def _viewer_car(self, car_id):
-        car = self._core.library.get(car_id)
+        car = self._core.library.get(self._path(car_id))
         if car is None:
             raise login.LoginError("That car isn't in My cars any more.")
         if not car.has_manuals():
@@ -380,8 +420,9 @@ class Api:
     def open_page(self, car_id, page):
         """The manual viewer for a car in a window of its own, at page (a /t3Portal/... path) or at its front page"""
         car = self._viewer_car(car_id)
-        url = self._viewer_url(car, page)
-        key = os.path.normcase(car.path)
+        url = self._viewer_url(car, page, car_id)
+        g = self._core.garage.get(car_id) or {}
+        key = os.path.normcase(g["id"] if g.get("shares") else car.path)
         w = self._viewers.get(key)
         if w is not None:
             try:
@@ -392,22 +433,24 @@ class Api:
                 return url
             except Exception:
                 self._viewers.pop(key, None)
-        w = webview.create_window(car.name, url, js_api=self, width=1320, height=900, min_size=(700, 500), text_select=True)
+        w = webview.create_window(self._car_name(car_id), url, js_api=self, width=1320, height=900, min_size=(700, 500), text_select=True)
         w.events.closed += lambda: self._viewers.pop(key, None)
         self._viewers[key] = w
         return url
 
     # ---- viewer toolbar ----
     def _car_name(self, car_id):
-        car = self._core.library.get(car_id)
-        if car is not None and car.combined:
-            return self._core.userdata.car_details(car_id).get("nickname") or car.name
+        g = self._core.garage.get(car_id)
+        if g and g.get("name"):
+            return g["name"]
+        car = self._core.library.get(self._path(car_id))
         return car.name if car else ""
 
     @result
     def viewer_info(self, car_id, page):
         ud = self._core.userdata
-        return {"favorite": ud.is_favorite(car_id, page), "note": ud.note(car_id, page), "car_name": self._car_name(car_id)}
+        g = self._core.garage.get(car_id) or {}
+        return {"gid": g.get("id"), "favorite": ud.is_favorite(car_id, page), "note": ud.note(car_id, page), "car_name": self._car_name(car_id)}
 
     @result
     def visit(self, car_id, page, title, manual):
@@ -717,12 +760,16 @@ class Api:
     # ---- search ----
     @result
     def search_manual(self, car_id, nav, q, apart=False, offset=0):
-        return self._core.search.manual(q, car_id, nav, apart=bool(apart), offset=int(offset or 0))
+        return self._core.search.manual(q, self._path(car_id), nav, apart=bool(apart), offset=int(offset or 0))
 
     @result
     def search(self, q, car_id, kind, offset, system=None):
-        r = self._core.search.query(q, car_id or None, kind or None, offset=int(offset or 0), system=system or None)
+        path = self._path(car_id)
+        r = self._core.search.query(q, path or None, kind or None, offset=int(offset or 0), system=system or None)
         r["indexing"] = bool(self._core.search.progress)
+        if path != car_id:
+            for x in r["results"]:           # a car on shared manuals: its results open as that car
+                x["car"], x["car_name"] = car_id, self._car_name(car_id)
         if not int(offset or 0):
             # your own parts and jobs that match too
             from .userdata import norm_part
@@ -743,23 +790,23 @@ class Api:
     # ---- downloads ----
     @result
     def hold(self, car_id):
-        self._core.hold(car_id)
+        self._core.hold(self._path(car_id))
         return True
 
     @result
     def fix_car(self, car_id):
-        self._core.fix_car(car_id)
+        self._core.fix_car(self._path(car_id))
         return True
 
     @result
     def make_pdfs(self, car_id):
-        return self._core.make_pdfs(car_id)
+        return self._core.make_pdfs(self._path(car_id))
 
     @result
     def open_in_browser(self, car_id):
-        car = self._core.library.get(car_id)
+        car = self._core.library.get(self._path(car_id))
         port = self._core.serve(car.site)
-        webbrowser.open("http://127.0.0.1:%d%s" % (port, self._core.car_home(car)))
+        webbrowser.open("http://127.0.0.1:%d%s" % (port, self._core.car_home(car, self._core.garage.get(car_id))))
         return True
 
     @result
@@ -772,7 +819,7 @@ class Api:
 
     @result
     def rebuild_site(self, car_id):
-        self._core.build_website(car_id)
+        self._core.build_website(self._path(car_id))
         return True
 
     @result

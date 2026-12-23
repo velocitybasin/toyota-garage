@@ -167,5 +167,38 @@ class Undo(Base):
         self.assertEqual((len(u.inventory()), parts[0]["inv"]), (1, inv["id"]))
 
 
+class TwoOfTheSameCar(Base):
+    def setUp(self):
+        super().setUp()
+        self.g = garage.Garage()
+        self.his = self.g.add({"name": "My LC"}, "/m/lc")
+        self.hers = self.g.add({"name": "Her LC"})
+
+    def test_share(self):
+        self.g.share(self.hers["id"], self.his["id"])
+        again = garage.Garage()                 # and after a restart
+        self.assertEqual(again.get("/m/lc")["name"], "My LC")
+        self.assertEqual(again.get(self.hers["id"])["manuals"], "/m/lc")
+        self.assertEqual(len(again.all_by_manuals("/m/lc")), 2)
+
+    def test_the_first_car_goes(self):
+        self.g.share(self.hers["id"], self.his["id"])
+        self.g.remove(self.his["id"])
+        self.assertEqual(self.g.by_manuals("/m/lc")["name"], "Her LC")
+
+    def test_linking_the_same_folder_shares_it(self):
+        self.g.attach(self.hers["id"], "/m/lc")
+        self.assertEqual([c["name"] for c in self.g.all_by_manuals("/m/lc")], ["My LC", "Her LC"])
+
+    def test_a_placeholder_gives_way_unless_used(self):
+        auto = self.g.add({"name": "2016 RAV4"}, "/m/rav")
+        auto["auto"] = True
+        self.g.attach(self.hers["id"], "/m/rav", lambda c: True)
+        self.assertEqual(len(self.g.all_by_manuals("/m/rav")), 2)
+        self.g.detach(self.hers["id"])
+        self.g.attach(self.hers["id"], "/m/rav", lambda c: False)
+        self.assertEqual([c["name"] for c in self.g.all_by_manuals("/m/rav")], ["Her LC"])
+
+
 if __name__ == "__main__":
     unittest.main()

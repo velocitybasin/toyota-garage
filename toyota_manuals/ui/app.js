@@ -146,9 +146,10 @@ function carArt(c) {
 
 function carState(c) {
   const cur = status.current;
-  if (cur && same(cur.car, c.id)) return status.paused_for_login || status.login_needed ? "login" : "downloading";
+  const mine = (p) => same(p, c.id) || (c.manuals_path && same(p, c.manuals_path));      // or the manuals it shares
+  if (cur && mine(cur.car)) return status.paused_for_login || status.login_needed ? "login" : "downloading";
   const q = status.queue || [];
-  if (q.some((p) => same(p, c.id))) return status.paused_for_login ? "login" : status.paused ? "paused" : "queued";
+  if (q.some(mine)) return status.paused_for_login ? "login" : status.paused ? "paused" : "queued";
   return c.status;
 }
 
@@ -201,16 +202,18 @@ $("cd-save").addEventListener("click", async () => {
 
 function removeCar(c) {
   $("rm-title").textContent = "Remove " + c.name + "?";
-  $("rm-text").textContent = c.combined
+  const shared = (c.shared_with || []).length > 0;
+  $("rm-text").textContent = shared ? "Its manuals stay for " + c.shared_with.join(" and ") + "."
+    : c.combined
     ? "It's part of a shared site with other cars, so its files stay where they are. You can add it back with Import."
     : c.linked ? "It's in " + c.path + ". The folder stays where it is. You can add it back with Import."
     : "Its bookmarks, notes and jobs are kept.";
-  $("rm-delete-wrap").hidden = !c.in_library;
+  $("rm-delete-wrap").hidden = shared || !c.in_library;
   $("rm-delete").checked = false;
   $("rm-delete-sub").textContent = c.size ? bytes(c.size) + " in " + c.path : c.path;
   $("rm-ok").onclick = async () => {
     try {
-      await call("remove_car", c.id, c.in_library && $("rm-delete").checked);
+      await call("remove_car", c.id, !shared && c.in_library && $("rm-delete").checked);
       closeModal("m-remove");
       toast(c.name + " removed.");
       loadCars();
@@ -328,6 +331,12 @@ async function makePdfs(c) {
 async function renameCar(c) {
   const name = await ask("Rename", "Name for this car", c.name);
   if (name) { await call("rename_car", c.id, name); loadCars(); }
+}
+async function addSameCar(c) {
+  const name = await ask("Add another " + ([c.year, c.model].filter(Boolean).join(" ") || c.name),
+    "Name for the other car. It gets its own photo, mileage, jobs and notes" + (c.has_manuals ? ", and opens the same manuals." : "."), "");
+  if (!name) return;
+  try { await call("add_same_car", c.gid, name); toast(name + " added to your garage."); loadCars(); } catch (e) { toast(e.message, 6000); }
 }
 $("btn-add").addEventListener("click", () => openNewCar());
 $("btn-empty-add").addEventListener("click", () => openNewCar());

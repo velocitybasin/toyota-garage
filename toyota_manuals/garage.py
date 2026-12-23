@@ -4,6 +4,10 @@
 library (a downloaded car folder, or a car's records folder in a combined site), or "" when it has none yet.
 Library cars that no garage car points at get a garage car of their own (so downloads and imports just
 appear), unless a car without manuals has the same year and model: then they attach to it.
+
+Two of the same car share one set of manuals: the second garage car points at the same path with `shares` set.
+Everywhere else a car with manuals goes by their path; a sharing car goes by its own garage id, so its
+bookmarks, notes, recent pages and jobs stay its own.
 """
 
 import json
@@ -45,15 +49,28 @@ class Garage:
         """By garage id, or by the path of its manuals"""
         if not car_id:
             return None
-        k = os.path.normcase(car_id)
-        for c in self.cars:
-            if c["id"] == car_id or (c.get("manuals") and os.path.normcase(c["manuals"]) == k):
-                return c
-        return None
+        return next((c for c in self.cars if c["id"] == car_id), None) or self.by_manuals(car_id)
+
+    def all_by_manuals(self, path):
+        """Every garage car on these manuals, the one they came with first"""
+        k = os.path.normcase(path)
+        return sorted((c for c in self.cars if c.get("manuals") and os.path.normcase(c["manuals"]) == k),
+                      key=lambda c: bool(c.get("shares")))
 
     def by_manuals(self, path):
-        k = os.path.normcase(path)
-        return next((c for c in self.cars if c.get("manuals") and os.path.normcase(c["manuals"]) == k), None)
+        return next(iter(self.all_by_manuals(path)), None)
+
+    def share(self, car_id, with_id):
+        """Give a car the manuals another garage car has.  Both keep them"""
+        with self.lock:
+            car, other = self.get(car_id), self.get(with_id)
+            if car is None or other is None or car is other or not other.get("manuals"):
+                return None
+            car["manuals"] = other["manuals"]
+            car["shares"] = True
+            car.pop("auto", None)
+            self.save()
+            return car
 
     def add(self, values, manuals=""):
         with self.lock:
@@ -95,17 +112,19 @@ class Garage:
                 self.save()
             return car
 
-    def attach(self, car_id, manuals):
-        """Give a car its manuals (moving any other garage car off them)"""
+    def attach(self, car_id, manuals, used=lambda car: False):
+        """Give a car its manuals.  A car that already has them keeps them, and the two share; unless it was
+        only made to hold them (used(car): it has jobs or the like)"""
         with self.lock:
             other = self.by_manuals(manuals)
             car = self.get(car_id)
             if car is None:
                 return None
             if other is not None and other is not car:
-                other["manuals"] = ""
-                if other.get("auto") and not other.get("owners") and not other.get("photo"):
-                    self.cars.remove(other)         # made only to hold those manuals: no longer needed
+                if not other.get("auto") or other.get("owners") or other.get("photo") or used(other):
+                    return self.share(car["id"], other["id"])
+                self.cars.remove(other)         # made only to hold those manuals: no longer needed
+            car.pop("shares", None)
             car["manuals"] = manuals
             car.pop("auto", None)
             self.save()
@@ -116,6 +135,7 @@ class Garage:
             car = self.get(car_id)
             if car is not None:
                 car["manuals"] = ""
+                car.pop("shares", None)
                 self.save()
             return car
 

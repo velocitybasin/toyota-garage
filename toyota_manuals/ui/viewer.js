@@ -5,6 +5,7 @@
 const params = new URLSearchParams(location.search);
 const CAR = params.get("car") || "";
 let carName = params.get("name") || "";
+let carGid = "";            // its id in the garage
 const HOME = params.get("home") || "/";
 let current = { page: "", title: "", manual: "" };
 let fontScale = parseFloat(localStorage.getItem("tm-scale") || "1");
@@ -514,6 +515,7 @@ async function track() {
   try {
     const info = await call("viewer_info", CAR, now.page);
     carName = info.car_name || carName;
+    carGid = info.gid || carGid;
     showBookmark(info.favorite);
     showNote(info.note);
     if (real) call("visit", CAR, now.page, now.title, now.manual);
@@ -553,7 +555,7 @@ $("v-pin").addEventListener("click", async (e) => {
   if (!m.hidden) { m.hidden = true; return; }
   let jobs = [];
   try { jobs = (await call("jobs")).filter((j) => j.status !== "done"); } catch (x) { toast(x.message); return; }
-  const mine = jobs.filter((j) => j.car === CAR || (carName && j.car_name === carName));
+  const mine = jobs.filter((j) => j.car === CAR || (carGid ? j.gid === carGid : carName && j.car_name === carName));
   const others = jobs.filter((j) => !mine.includes(j));
   const row = (j) => el("button", { text: j.name + (j.car_name && !mine.includes(j) ? " · " + j.car_name : "") + "  (" + (j.pages || []).length + " pages)",
                                     onclick: () => pin(j.id, j.name) });

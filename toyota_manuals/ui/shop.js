@@ -105,6 +105,7 @@ function carLine(c) {
   if (c.added) bits.push("added " + niceDate(c.added));
   else if (c.added_car) bits.push("added " + niceDate(c.added_car));
   if (c.size) bits.push(bytes(c.size));
+  if ((c.shared_with || []).length) bits.push("shared with " + c.shared_with.join(", "));
   return bits.join(" · ");
 }
 
@@ -188,7 +189,8 @@ function carMenu(btn, c) {
   } else {
     items.push(["Get manuals…", () => getManuals(c)]);
   }
-  items.push("-", ["New job for this car", () => newJob(c)], ["Rename…", () => renameCar(c)], ["Remove from the garage…", () => removeCar(c)]);
+  items.push("-", ["New job for this car", () => newJob(c)], ["Rename…", () => renameCar(c)],
+    ["Add another car like this…", () => addSameCar(c)], ["Remove from the garage…", () => removeCar(c)]);
   popupMenu(btn, items);
 }
 
@@ -232,6 +234,11 @@ let gmCar = null;
 function getManuals(c) {
   gmCar = c;
   $("gm-title").textContent = "Get manuals for " + c.name;
+  // two of the same car: use the manuals the other one has.  The likeliest car first
+  const alike = (o) => (o.model && c.model && same(o.model, c.model) ? 2 : 0) + (o.year && String(o.year) === String(c.year) ? 1 : 0);
+  const have = cars.filter((o) => o.has_manuals && o.gid !== c.gid).sort((a, b) => alike(b) - alike(a));
+  $("gm-share").hidden = !have.length;
+  $("gm-share-car").replaceChildren(...have.map((o) => el("option", { value: o.gid, text: o.name })));
   openModal("m-getman");
 }
 $("gm-tis").addEventListener("click", () => {
@@ -250,6 +257,14 @@ $("gm-folder").addEventListener("click", async () => {
     toast("Manuals linked to " + gmCar.name + ".");
     loadCars(); refreshStatus();
   } catch (e) { toast(e.message, 7000); }
+});
+$("gm-share-ok").addEventListener("click", async () => {
+  try {
+    await call("share_manuals", gmCar.gid, $("gm-share-car").value);
+    closeModal("m-getman");
+    toast(gmCar.name + " now opens the same manuals.");
+    loadCars();
+  } catch (e) { toast(e.message, 6000); }
 });
 $("gm-import").addEventListener("click", () => { closeModal("m-getman"); openImport(gmCar.gid); });
 
