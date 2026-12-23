@@ -2,7 +2,8 @@
 "edits": {item key: {...}}, "custom": [...]}}.
 
 The items come from a template (Toyota's own schedule for the car where it's known here, else a general list); only
-what you change is saved, in "edits".  When an item was last done comes from the service history (history.py): a job
+what you change is saved, in "edits".  "use" says which intervals count: the factory's for normal or heavy use, or
+"custom", which is the factory's for "base" with your own miles and months in place of some.  When an item was last done comes from the service history (history.py): a job
 or service that counts toward it, or a date and mileage typed in for work from before the history starts."""
 
 import datetime
@@ -37,10 +38,35 @@ MATCH = {
 }
 
 
-def _item(key, name, normal, heavy=None, off=False, note=""):
+# What an inspection looks at: what to check, and what counts as a problem (from the guides' own explanations)
+CHECKS = {
+    "brakes": ("Brake pads, shoes, discs and drums", "Look for thin pads or shoes, scoring, warped discs and leaking fluid."),
+    "brakelines": ("Brake lines and hoses", "Look for chafing, cracks and leaks, and that they're clipped in place."),
+    "steering": ("Steering linkage, gear and boots", "Engine off, turn the wheel and feel for free play. Look for bent parts, torn boots and leaks."),
+    "balljoints": ("Ball joints and dust covers", "Pry gently and feel for looseness. Look for torn covers."),
+    "axleboots": ("Drive shaft (axle) boots", "Look for cracks, loose clamps and grease thrown around the wheel."),
+    "exhaust": ("Exhaust pipes and mountings", "Look for cracks, rust holes and broken hangers. Start the engine and listen for leaks."),
+    "belts": ("Drive belts", "Look for cracks, wear and oil, and check the tension."),
+    "diffs": ("Differential oil", "Check the level at the fill plug, and look for leaks around the housing."),
+    "transfercase": ("Transfer case oil", "Check the level at the fill plug, and look for leaks."),
+    "transmission": ("Transmission", "Look for leaks at the pan, the hoses and the fittings."),
+    "fuel": ("Fuel lines, hoses and tank band", "Look for rust, cracks and loose or leaking connections."),
+    "cap": ("Fuel cap gasket", "Look for cracks and flat spots."),
+    "cooling": ("Coolant, radiator and hoses", "Check the level in the reservoir. Look for leaks, soft hoses, and leaves or bugs in the radiator."),
+    "valves": ("Engine valve clearance", "Listen for loud ticking and feel for vibration. It only needs adjusting if you find either."),
+    "ahc": ("Active height control", "Look for leaks at the lines, accumulators and pump."),
+    "fluids": ("Fluid levels", "Check the engine oil, brake, power steering and washer fluid. Top up what's low."),
+    "wipers": ("Wiper blades", "Look for cracks and splits, and check that they wipe clean."),
+    "mat": ("Driver's floor mat", "Check that it's hooked down and clear of the pedals."),
+    "chassisbolts": ("Chassis and body bolts", "Check the seat bolts and the suspension member bolts against the torque in the manual."),
+    "canister": ("Charcoal canister", "Look for damage inside and clogging."),
+}
+
+
+def _item(key, name, normal, heavy=None, off=False, note="", checks=()):
     """normal, heavy: (miles, months) for ordinary use, and for towing, dust and short cold trips.  normal None:
-    needed only with heavy use"""
-    return {"key": key, "name": name, "normal": normal, "heavy": heavy or normal, "off": off, "note": note}
+    needed only with heavy use.  checks: for an inspection, what it looks at (CHECKS); inspections are done together"""
+    return {"key": key, "name": name, "normal": normal, "heavy": heavy or normal, "off": off, "note": note, "checks": checks}
 
 
 TEMPLATES = {
@@ -52,25 +78,25 @@ TEMPLATES = {
         "normal": "Every 7,500 miles or 6 months",
         "heavy": "Every 5,000 miles or 4 months",
         "items": [
-            _item("oil", "Engine oil and filter", (7500, 6), (5000, 4)),
+            _item("oil", "Replace engine oil and filter", (7500, 6), (5000, 4)),
             _item("tires", "Rotate tires", (7500, 6), (5000, 4)),
             _item("propshaft", "Lubricate propeller shaft and re-torque bolts", (15000, 12), (5000, 4)),
-            _item("brakes", "Inspect brake pads, discs, lines and hoses", (15000, 12), (5000, 4)),
-            _item("chassis", "Inspect steering, ball joints, drive shaft boots and exhaust", (15000, 12), (5000, 4)),
-            _item("oils", "Inspect differential oil", (15000, 12)),
-            _item("belts", "Inspect drive belts", (15000, 12), note="Toyota starts these at 60,000 miles."),
-            _item("airfilter", "Engine air filter", (30000, 24), note="Check it every 5,000 miles on dusty roads."),
-            _item("coolant", "Engine coolant", (30000, 24)),
+            _item("brakes", "Inspect brake pads, discs, lines and hoses", (15000, 12), (5000, 4), checks=("brakes",)),
+            _item("chassis", "Inspect steering, ball joints, drive shaft boots and exhaust", (15000, 12), (5000, 4), checks=("steering", "balljoints", "axleboots", "brakelines", "exhaust", "cooling", "chassisbolts")),
+            _item("oils", "Inspect differential oil", (15000, 12), checks=("diffs",)),
+            _item("belts", "Inspect drive belts", (15000, 12), note="Toyota starts these at 60,000 miles.", checks=("belts",)),
+            _item("airfilter", "Replace engine air filter", (30000, 24), note="Check it every 5,000 miles on dusty roads."),
+            _item("coolant", "Replace engine coolant", (30000, 24)),
             _item("bearings", "Lubricate wheel bearings and drive shaft bearings", (30000, 24)),
-            _item("lines", "Inspect transmission fluid, transfer case oil, fuel lines and cap gasket", (30000, 24)),
-            _item("diff", "Differential oil, front and rear", None, (15000, 12)),
-            _item("atf", "Automatic transmission fluid", None, (30000, 24)),
-            _item("transfer", "Transfer case oil", None, (30000, 24)),
-            _item("lsd", "Limited-slip differential oil", (30000, 24), off=True, note="Only with a limited-slip differential."),
-            _item("valves", "Inspect engine valve clearance", (60000, 48)),
-            _item("timing", "Timing belt", (90000, 72)),
-            _item("plugs", "Spark plugs", (120000, 96)),
-            _item("canister", "Inspect charcoal canister", (60000, 72), off=True, note="Only cars from California, Massachusetts and New York."),
+            _item("lines", "Inspect transmission fluid, transfer case oil, fuel lines and cap gasket", (30000, 24), checks=("transmission", "transfercase", "fuel", "cap")),
+            _item("diff", "Replace differential oil, front and rear", None, (15000, 12)),
+            _item("atf", "Replace automatic transmission fluid", None, (30000, 24)),
+            _item("transfer", "Replace transfer case oil", None, (30000, 24)),
+            _item("lsd", "Replace limited-slip differential oil", (30000, 24), off=True, note="Only with a limited-slip differential."),
+            _item("valves", "Inspect engine valve clearance", (60000, 48), checks=("valves",)),
+            _item("timing", "Replace timing belt", (90000, 72)),
+            _item("plugs", "Replace spark plugs", (120000, 96)),
+            _item("canister", "Inspect charcoal canister", (60000, 72), off=True, note="Only cars from California, Massachusetts and New York.", checks=("canister",)),
         ],
     },
     "camry-2005": {
@@ -81,20 +107,21 @@ TEMPLATES = {
         "normal": "Every 5,000 miles or 6 months",
         "heavy": "Every 5,000 miles or 6 months, with more checks and fluid changes",
         "items": [
-            _item("oil", "Engine oil and filter", (5000, 6)),
+            _item("oil", "Replace engine oil and filter", (5000, 6)),
             _item("tires", "Rotate tires", (5000, 6)),
-            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6)),
-            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
-            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles."),
-            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
-            _item("cabin", "Cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
-            _item("lines", "Inspect transmission fluid, differential oil, fuel lines, cap gasket and radiator", (30000, 36)),
-            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
-            _item("atf", "Transmission fluid", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
-            _item("diff", "Front differential oil", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
-            _item("valves", "Inspect engine valve clearance", (60000, 72)),
-            _item("timing", "Timing belt (V6 only)", (90000, 108), note="Turn this off if your Camry has the 4-cylinder engine, which has a chain."),
-            _item("plugs", "Spark plugs", (120000, 144)),
+            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6), checks=("brakes",)),
+            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6), checks=("steering", "balljoints", "axleboots", "brakelines", "exhaust", "cooling")),
+            _item("bolts", "Tighten chassis nuts and bolts", None, (5000, 6), note="Only if you tow or drive on dirt roads."),
+            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles.", checks=("belts",)),
+            _item("airfilter", "Replace engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("cabin", "Replace cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
+            _item("lines", "Inspect transmission fluid, differential oil, fuel lines, cap gasket and radiator", (30000, 36), checks=("transmission", "diffs", "fuel", "cap")),
+            _item("coolant", "Replace engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("atf", "Replace transmission fluid", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
+            _item("diff", "Replace front differential oil", None, (60000, 72), note="Only if you tow. Every 30,000 miles with a manual transmission."),
+            _item("valves", "Inspect engine valve clearance", (60000, 72), checks=("valves",)),
+            _item("timing", "Replace timing belt (V6 only)", (90000, 108), note="Turn this off if your Camry has the 4-cylinder engine, which has a chain."),
+            _item("plugs", "Replace spark plugs", (120000, 144)),
         ],
     },
     "rav4-2016": {
@@ -105,50 +132,54 @@ TEMPLATES = {
         "normal": "Every 5,000 miles or 6 months, with oil every 10,000 miles or 12 months",
         "heavy": "Every 5,000 miles or 6 months, including oil",
         "items": [
-            _item("oil", "Engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
+            _item("oil", "Replace engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
             _item("tires", "Rotate tires", (5000, 6)),
-            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6)),
+            _item("brakes", "Inspect brake pads, linings, discs and drums", (5000, 6), checks=("brakes",)),
+            _item("basics", "Check fluid levels, wiper blades and floor mat", (5000, 6), checks=("fluids", "wipers", "mat")),
             _item("propshaft", "Re-torque propeller shaft bolts (AWD)", (15000, 18), (5000, 6), note="Turn this off with front-wheel drive."),
-            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
-            _item("oils", "Inspect rear differential and transfer case oil (AWD)", (15000, 18), note="Turn this off with front-wheel drive."),
-            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles."),
-            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
-            _item("cabin", "Cabin air filter", (30000, 36)),
-            _item("lines", "Inspect transmission for leaks, front differential oil, fuel lines and cap gasket", (30000, 36)),
-            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
-            _item("diff", "Rear differential oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
-            _item("transfer", "Transfer case oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
-            _item("frontdiff", "Front differential oil", None, (60000, 72), note="Only if you tow or carry heavy loads."),
-            _item("atf", "Automatic transmission fluid", None, (60000, 72)),
-            _item("plugs", "Spark plugs", (120000, 144)),
+            _item("chassis", "Inspect steering, ball joints, drive shaft boots, brake lines and exhaust", (15000, 18), (5000, 6), checks=("steering", "balljoints", "axleboots", "brakelines", "exhaust", "cooling")),
+            _item("bolts", "Tighten chassis nuts and bolts", None, (5000, 6), note="Only if you tow or drive on dirt roads."),
+            _item("oils", "Inspect rear differential and transfer case oil (AWD)", (15000, 18), note="Turn this off with front-wheel drive.", checks=("diffs", "transfercase")),
+            _item("belts", "Inspect drive belts", (15000, 18), note="Toyota starts these at 60,000 miles.", checks=("belts",)),
+            _item("airfilter", "Replace engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("cabin", "Replace cabin air filter", (30000, 36)),
+            _item("lines", "Inspect transmission for leaks, front differential oil, fuel lines and cap gasket", (30000, 36), checks=("transmission", "fuel", "cap")),
+            _item("coolant", "Replace engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("diff", "Replace rear differential oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
+            _item("transfer", "Replace transfer case oil (AWD)", None, (15000, 18), note="Only if you tow or carry heavy loads, with all-wheel drive."),
+            _item("frontdiff", "Replace front differential oil", None, (60000, 72), note="Only if you tow or carry heavy loads."),
+            _item("atf", "Replace automatic transmission fluid", None, (60000, 72)),
+            _item("plugs", "Replace spark plugs", (120000, 144)),
         ],
     },
     "lx570-2018": {
-        "title": "Lexus's schedule for the 2018 LX 570",
+        "title": "Lexus's schedule for the 2017 and 2018 LX 570",
         "source": "Lexus 2018 LX 570 Warranty and Services Guide, pages 48 to 67",
         "page": "/t3Portal/document/omms-s/L-MMS-18LX570/xhtml/L-MMS-18LX570.html",
-        "fits": lambda model, year: year == 2018 and re.search(r"lx ?-?570", model),
+        "fits": lambda model, year: year in (2017, 2018) and re.search(r"lx ?-?570", model),
         "normal": "Every 5,000 miles or 6 months, with oil every 10,000 miles or 12 months",
         "heavy": "Every 5,000 miles or 6 months, including oil",
         "items": [
-            _item("oil", "Engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
+            _item("oil", "Replace engine oil and filter", (10000, 12), (5000, 6), note="Every 5,000 miles if the last change wasn't 0W-20."),
             _item("tires", "Rotate tires", (5000, 6)),
-            _item("brakes", "Inspect brake pads, calipers and rotors", (5000, 6)),
+            _item("brakes", "Inspect brake pads, calipers and rotors", (5000, 6), checks=("brakes",)),
+            _item("basics", "Check fluid levels, wiper blades and floor mat", (5000, 6), checks=("fluids", "wipers", "mat")),
             _item("propshaft", "Lubricate drive shaft and re-torque bolts", (15000, 18), (5000, 6)),
-            _item("chassis", "Inspect steering, ball joints, axle shaft boots, brake lines and exhaust", (15000, 18), (5000, 6)),
-            _item("oils", "Inspect front and rear differential oil", (15000, 18)),
-            _item("keybattery", "Smart Key battery", (15000, 18)),
-            _item("belts", "Inspect drive belt", (15000, 18), note="Lexus starts this at 60,000 miles."),
-            _item("cabin", "Cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
-            _item("airfilter", "Engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
-            _item("brakefluid", "Brake fluid", (30000, 36)),
-            _item("lines", "Inspect transfer case oil, transmission hoses, height control and fuel lines", (30000, 36)),
-            _item("coolant", "Engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
-            _item("ahc", "Active height control fluid", (60000, 72)),
-            _item("diff", "Differential oil, front and rear", None, (15000, 18), note="Only if you tow or carry heavy loads."),
-            _item("transfer", "Transfer case oil", None, (30000, 36)),
-            _item("atf", "Transmission fluid", None, (60000, 72), note="Only if you tow or carry heavy loads."),
-            _item("plugs", "Spark plugs", (120000, 144)),
+            _item("chassis", "Inspect steering, ball joints, axle shaft boots, brake lines and exhaust", (15000, 18), (5000, 6), checks=("steering", "balljoints", "axleboots", "brakelines", "exhaust", "cooling")),
+            _item("bolts", "Tighten chassis nuts and bolts", None, (5000, 6), note="Only if you tow or drive on dirt roads."),
+            _item("oils", "Inspect front and rear differential oil", (15000, 18), checks=("diffs",)),
+            _item("keybattery", "Replace Smart Key battery", (15000, 18)),
+            _item("belts", "Inspect drive belt", (15000, 18), note="Lexus starts this at 60,000 miles.", checks=("belts",)),
+            _item("cabin", "Replace cabin air filter", (30000, 36), note="Clean it every 15,000 miles."),
+            _item("airfilter", "Replace engine air filter", (30000, 36), note="Check it every 5,000 miles on dusty roads."),
+            _item("brakefluid", "Replace brake fluid", (30000, 36)),
+            _item("lines", "Inspect transfer case oil, transmission hoses, height control and fuel lines", (30000, 36), checks=("transfercase", "transmission", "ahc", "fuel", "cap")),
+            _item("coolant", "Replace engine coolant", (50000, 60), note="The first change is at 100,000 miles or 10 years."),
+            _item("ahc", "Replace active height control fluid", (60000, 72)),
+            _item("diff", "Replace differential oil, front and rear", None, (15000, 18), note="Only if you tow or carry heavy loads."),
+            _item("transfer", "Replace transfer case oil", None, (30000, 36)),
+            _item("atf", "Replace transmission fluid", None, (60000, 72), note="Only if you tow or carry heavy loads."),
+            _item("plugs", "Replace spark plugs", (120000, 144)),
         ],
     },
     "general": {
@@ -159,19 +190,19 @@ TEMPLATES = {
         "normal": "Oil every 5,000 miles or 6 months",
         "heavy": "Oil every 3,000 miles or 3 months",
         "items": [
-            _item("oil", "Engine oil and filter", (5000, 6), (3000, 3)),
+            _item("oil", "Replace engine oil and filter", (5000, 6), (3000, 3)),
             _item("tires", "Rotate tires", (5000, 6)),
-            _item("brakes", "Inspect brakes", (15000, 12), (5000, 6)),
-            _item("cabin", "Cabin air filter", (15000, 12)),
-            _item("airfilter", "Engine air filter", (30000, 36), (15000, 18)),
-            _item("brakefluid", "Brake fluid", (30000, 36)),
-            _item("coolant", "Engine coolant", (50000, 60)),
-            _item("atf", "Transmission fluid", (60000, 72), (30000, 36)),
-            _item("plugs", "Spark plugs", (60000, 72)),
-            _item("belts", "Inspect drive belts", (15000, 12)),
-            _item("diff", "Differential oil", (30000, 36), off=True, note="Rear- and four-wheel drive."),
-            _item("transfer", "Transfer case oil", (30000, 36), off=True, note="Four-wheel drive."),
-            _item("timing", "Timing belt", (90000, 84), off=True, note="Only engines with a belt, not a chain."),
+            _item("brakes", "Inspect brakes", (15000, 12), (5000, 6), checks=("brakes",)),
+            _item("cabin", "Replace cabin air filter", (15000, 12)),
+            _item("airfilter", "Replace engine air filter", (30000, 36), (15000, 18)),
+            _item("brakefluid", "Replace brake fluid", (30000, 36)),
+            _item("coolant", "Replace engine coolant", (50000, 60)),
+            _item("atf", "Replace transmission fluid", (60000, 72), (30000, 36)),
+            _item("plugs", "Replace spark plugs", (60000, 72)),
+            _item("belts", "Inspect drive belts", (15000, 12), checks=("belts",)),
+            _item("diff", "Replace differential oil", (30000, 36), off=True, note="Rear- and four-wheel drive."),
+            _item("transfer", "Replace transfer case oil", (30000, 36), off=True, note="Four-wheel drive."),
+            _item("timing", "Replace timing belt", (90000, 84), off=True, note="Only engines with a belt, not a chain."),
         ],
     },
 }
@@ -197,22 +228,56 @@ def use_guide(sched, key):
     sched["template"] = key
 
 
-def items_of(sched):
-    """Every item of a car's schedule with your changes in it: {key, name, miles, months, off, note, last, custom, changed}"""
-    out = []
+def _factory(sched, use):
+    """The template's items with the factory's interval for one kind of use: [(item, miles, months, needed)]"""
     t = TEMPLATES.get(sched.get("template")) or TEMPLATES["general"]
-    edits = sched.get("edits") or {}
+    out = []
     for i in t["items"]:
-        e = edits.get(i["key"]) or {}
-        every = i["heavy"] if sched.get("use") == "heavy" else i["normal"]
+        every = i["heavy"] if use == "heavy" else i["normal"]
         n, m = every or i["heavy"]
-        out.append({"key": i["key"], "name": e.get("name") or i["name"], "miles": e.get("miles", n), "months": e.get("months", m),
-                    "off": e.get("off", i["off"] or every is None), "last": e.get("last"), "custom": False,
+        out.append((i, n, m, every is not None))
+    return out
+
+
+def mode(sched):
+    """(use, base) of a schedule.  Before there was "custom", a changed interval counted whatever the use was"""
+    use = sched.get("use") or "normal"
+    if "base" in sched:
+        return use, sched["base"] if use == "custom" else use
+    edits = sched.get("edits") or {}
+    for i, n, m, _ in _factory(sched, use):
+        e = edits.get(i["key"]) or {}
+        if e.get("miles", n) != n or e.get("months", m) != m:
+            return "custom", use
+    return use, use
+
+
+def set_use(sched, use):
+    """Follow the factory schedule for normal or heavy use, or your custom one.  Your own intervals are kept either way"""
+    was, base = mode(sched)
+    mine = was == "custom" or any("miles" in e or "months" in e for e in (sched.get("edits") or {}).values())
+    sched["base"] = base if was == "custom" else sched.get("base", was) if mine else was       # what custom started from
+    sched["use"] = use if use in ("heavy", "custom") else "normal"
+
+
+def items_of(sched):
+    """Every item of a car's schedule with your changes in it: {key, name, miles, months, off, note, last, custom,
+    changed, factory (its own miles and months), checks}"""
+    out = []
+    edits = sched.get("edits") or {}
+    use, base = mode(sched)
+    for i, n, m, needed in _factory(sched, base):
+        e = edits.get(i["key"]) or {}
+        mine = e if use == "custom" else {}
+        miles, months = mine.get("miles", n), mine.get("months", m)
+        out.append({"key": i["key"], "name": mine.get("name") or i["name"], "miles": miles, "months": months,
+                    "off": e.get("off", i["off"] or not needed), "last": e.get("last"), "custom": False,
                     "note": i["note"] or ("The guide only asks for this with heavy use." if i["normal"] is None else ""),
-                    "changed": any(k in e and e[k] != v for k, v in (("miles", n), ("months", m), ("name", i["name"])))})
+                    "changed": (miles, months) != (n, m), "factory": [n, m], "checks": list(i["checks"])})
     for c in sched.get("custom") or []:
         out.append({"key": c["key"], "name": c["name"], "miles": c.get("miles", 0), "months": c.get("months", 0),
-                    "off": bool(c.get("off")), "last": c.get("last"), "custom": True, "note": "", "changed": False})
+                    "off": bool(c.get("off")), "last": c.get("last"), "custom": True, "note": "", "changed": False,
+                    "factory": None, "checks": []})
     return out
 
 
@@ -350,8 +415,33 @@ def due_text(i):
     return ""
 
 
+def inspection(items):
+    """A car's inspections as the one visit under the car they are, from due(): {"state", "text", "keys" (the ones to
+    do now, or all when none is due), "due", "steps"}, or None"""
+    checks = [i for i in items if i["checks"] and i["state"] != "off"]
+    if not checks:
+        return None
+    first = checks[0]                   # due() puts the most urgent first
+    now = [i for i in checks if i["state"] != "ok"]
+    steps = list(dict.fromkeys(c for i in now or checks for c in i["checks"]))
+    return {"state": first["state"], "text": due_text(first) if first["state"] != "unknown" else "", "keys": [i["key"] for i in now or checks],
+            "due": len(now), "steps": [{"text": CHECKS[c][0], "hint": CHECKS[c][1]} for c in CHECKS if c in steps]}
+
+
+def needed(items):
+    """What needs doing on a car, for a short list: its overdue and soon items, with the inspections as one"""
+    out, seen = [], False
+    for i in items:
+        if i["state"] not in ("overdue", "soon") or (i["checks"] and seen):
+            continue
+        seen = seen or bool(i["checks"])
+        out.append({"name": "Inspection" if i["checks"] else i["name"], "text": due_text(i), "state": i["state"]})
+    return out
+
+
 def new(template, use):
-    return {"template": template, "use": "heavy" if use == "heavy" else "normal", "edits": {}, "custom": []}
+    sched = {"template": template, "use": use if use in ("heavy", "custom") else "normal", "base": "heavy" if use == "heavy" else "normal", "edits": {}, "custom": []}
+    return sched
 
 
 def save_item(sched, key, values):
@@ -373,5 +463,12 @@ def save_item(sched, key, values):
     if not key:
         own = {"key": "own-" + uuid.uuid4().hex[:8], "name": "", "miles": 0, "months": 0}
         sched["custom"].append(own)
+    if own is None:
+        now = next((i for i in items_of(sched) if i["key"] == key), None)
+        if now and all(clean.get(k, now[k]) == now[k] for k in ("name", "miles", "months")):
+            for k in ("name", "miles", "months"):
+                clean.pop(k, None)
+        elif now:
+            set_use(sched, "custom")            # your own interval; the factory's stay as they are
     (own if own is not None else sched["edits"].setdefault(key, {})).update(clean)
     return own["key"] if own is not None else key

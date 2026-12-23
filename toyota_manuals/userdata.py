@@ -129,7 +129,7 @@ class UserData:
             j = {"id": uuid.uuid4().hex[:10], "name": name.strip() or "New job", "car": car, "car_name": car_name,
                  "created": time.time(), "updated": time.time()}
             j.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.JOB_DEFAULTS.items()})
-            for k in ("status", "notes", "mileage", "planned_for", "category", "items"):
+            for k in ("status", "notes", "mileage", "planned_for", "category", "items", "inspection"):
                 if kw.get(k):
                     j[k] = kw[k]
             self.data["jobs"].insert(0, j)
@@ -147,7 +147,9 @@ class UserData:
                     if k in kw:
                         j[k] = kw[k]
                 if "checklist" in kw:
-                    j["checklist"] = [{"text": str(t.get("text", "")).strip()[:300], "done": bool(t.get("done"))}
+                    # hint: what to look for; found: the job made for a problem this step turned up
+                    j["checklist"] = [dict({k: str(t[k])[:300] for k in ("hint", "found") if t.get(k)},
+                                           text=str(t.get("text", "")).strip()[:300], done=bool(t.get("done")))
                                       for t in kw["checklist"] or [] if str(t.get("text", "")).strip()]
                 if kw.get("status") == "done" and not j.get("completed"):
                     j["completed"] = time.strftime("%Y-%m-%d")

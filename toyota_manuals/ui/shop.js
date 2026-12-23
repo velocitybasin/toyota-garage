@@ -636,19 +636,33 @@ async function openJob(id) {
   if (j.gid) call("schedule_match", j.gid, j.name, "job", id).then((items) => {      // the maintenance this job resets
     if (!items.length || jobOpen !== id) return;
     const on = items.filter((i) => i.on).map((i) => i.name);
-    head.append(el("div", { class: "muted small counts-line" }, on.length ? "Counts toward: " + on.join(", ") + " " : "Doesn't count toward any scheduled maintenance. ",
+    head.append(el("div", { class: "muted small counts-line" }, on.length ? "Counts toward: " + (on.length > 3 ? on.slice(0, 2).join(", ") + " and " + (on.length - 2) + " more" : on.join(", ")) + " " : "Doesn't count toward any scheduled maintenance. ",
       el("button", { class: "linkish", text: "Change", onclick: () => editCounts(j) })));
   }).catch(() => {});
 
   // checklist
   const list = j.checklist || [];
   const saveList = () => save({ checklist: list }).then(() => openJob(id));
+  const problem = async (t) => {          // a step turned something up: a repair job of its own, linked from the step
+    const what = await ask("What did you find?", "This becomes a repair job for the car.", t.text + ": ");
+    if (!what || !what.trim()) return;
+    try {
+      const made = await call("new_job", what.trim(), j.car, { category: "Repair", notes: "Found during \u201c" + j.name + "\u201d on " + niceDate(today()) + "." });
+      t.done = true; t.found = made.id;
+      await saveList();
+      navCounts();
+      toast("Added a repair job.", 6000, ["Open it", () => openJobPage(made.id)]);
+    } catch (e) { toast(e.message); }
+  };
   const steps = el("div", { class: "checklist" }, ...list.map((t, i) => {
     const box = el("input", { type: "checkbox", checked: !!t.done });
     box.addEventListener("change", () => { t.done = box.checked; saveList(); });
     const txt = el("input", { class: "plain", value: t.text });
     txt.addEventListener("change", () => { t.text = txt.value; saveList(); });
-    return el("div", { class: "check-row" + (t.done ? " done" : "") }, box, txt,
+    const look = t.hint || t.found ? el("div", { class: "check-hint small" }, t.hint ? el("span", { class: "muted", text: t.hint + " " }) : null,
+      t.found ? el("button", { class: "linkish found", text: "Problem found: open its job", onclick: () => openJobPage(t.found) })
+        : el("button", { class: "linkish", text: "Found a problem", title: "Makes a repair job for it", onclick: () => problem(t) })) : null;
+    return el("div", { class: "check-row" + (t.done ? " done" : "") + (t.found ? " bad" : "") }, box, look ? el("div", { class: "check-main" }, txt, look) : txt,
       el("button", { class: "icon-btn", title: "Move up", text: "↑", disabled: i === 0, onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); saveList(); } }),
       el("button", { class: "icon-btn", title: "Remove", text: "✕", onclick: async () => {
         list.splice(i, 1);

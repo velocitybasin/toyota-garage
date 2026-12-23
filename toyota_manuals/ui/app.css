@@ -495,4 +495,10 @@ input.pick { width: 16px; height: 16px; accent-color: var(--ink); cursor: pointe
 .due-line { font: inherit; font-size: calc(14px * var(--ts)); text-align: left; border: 0; border-radius: 7px; padding: 5px 9px; margin: 6px 0 2px; cursor: pointer; background: var(--warn-soft); color: var(--warn); }
 .due-line.overdue { background: var(--danger-soft); color: var(--danger); } .due-line:hover b { text-decoration: underline; }
 .counts h4 { margin-bottom: 4px; } #sv-items { margin-bottom: 14px; } .counts-line { margin-top: 6px; }
-@media (max-width: 760px) { .due-row { grid-template-columns: minmax(0, 1fr) auto; } .due-when { grid-column: 1; grid-row: 2; text-align: left; } .due-actions { grid-column: 2; grid-row: 1 / span 2; } }
+@media (max-width: 1020px) { .due-row { grid-template-columns: minmax(0, 1fr) auto; } .due-when { grid-column: 1; grid-row: 2; text-align: left; } .due-actions { grid-column: 2; grid-row: 1 / span 2; } }
+.use-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 14px; }
+.insp { margin-bottom: 8px; } .insp > .due-row { margin-bottom: 4px; }
+.insp-more { margin: 0 0 12px 18px; } .insp-more summary { cursor: pointer; color: var(--muted); font-size: calc(14px * var(--ts)); padding: 4px 0 6px; }
+.check-main { flex: 1; min-width: 0; } .check-main input { width: 100%; } .check-hint { padding: 0 6px 4px; }
+.check-row.bad .found { color: var(--danger); font-weight: 600; }
+@media (max-width: 1020px) { .due-setup .choice-row.three { grid-template-columns: 1fr; } }

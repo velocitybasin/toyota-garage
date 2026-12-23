@@ -25,7 +25,7 @@ class Rules(unittest.TestCase):
         for car, want in (({"model": "Land Cruiser", "year": "2001"}, "land-cruiser-2001"), ({"name": "2001 Toyota Land Cruiser"}, "land-cruiser-2001"),
                           ({"model": "Land Cruiser", "year": "2010"}, "general"), ({"model": "RAV4", "year": "2001"}, "general"), ({"name": "Truck"}, "general"),
                           ({"name": "2005 Toyota Camry"}, "camry-2005"), ({"name": "2005 Camry Solara"}, "general"), ({"name": "2016 Toyota RAV4"}, "rav4-2016"),
-                          ({"name": "2016 RAV4 Hybrid"}, "general"), ({"name": "2018 Lexus LX570"}, "lx570-2018"), ({"model": "LX 570", "year": "2017"}, "general")):
+                          ({"name": "2016 RAV4 Hybrid"}, "general"), ({"name": "2018 Lexus LX570"}, "lx570-2018"), ({"model": "LX 570", "year": "2017"}, "lx570-2018"), ({"model": "LX 570", "year": "2015"}, "general")):
             self.assertEqual(schedule.template_for(car), want, car)
 
     def test_whichever_comes_first(self):
@@ -51,11 +51,40 @@ class Rules(unittest.TestCase):
                     self.assertLessEqual(set(schedule.matches(on, i["name"])) - {i["key"]}, set(), (key, i["name"]))
 
     def test_moving_to_the_cars_own_guide(self):
-        plan = dict(schedule.new("general", "heavy"), edits={"oil": {"miles": 4000}, "brakefluid": {"last": {"date": "2025-01-01", "mileage": 9}}, "belts": {"off": True}})
+        plan = dict(schedule.new("general", "heavy"), use="custom", edits={"oil": {"miles": 4000}, "brakefluid": {"last": {"date": "2025-01-01", "mileage": 9}}, "belts": {"off": True}})
         schedule.use_guide(plan, "camry-2005")
         items = {i["name"]: i for i in schedule.items_of(plan)}
-        self.assertEqual((plan["use"], items["Engine oil and filter"]["miles"], items["Inspect drive belts"]["off"]), ("heavy", 4000, True))
-        self.assertEqual((items["Brake fluid"]["custom"], items["Brake fluid"]["last"]["date"]), (True, "2025-01-01"))
+        self.assertEqual((schedule.mode(plan)[1], items["Replace engine oil and filter"]["miles"], items["Inspect drive belts"]["off"]), ("heavy", 4000, True))
+        self.assertEqual((items["Replace brake fluid"]["custom"], items["Replace brake fluid"]["last"]["date"]), (True, "2025-01-01"))
+
+    def test_custom_leaves_the_factory_schedule_alone(self):
+        plan = schedule.new("lx570-2018", "heavy")
+        oil = lambda: next(i for i in schedule.items_of(plan) if i["key"] == "oil")
+        schedule.save_item(plan, "oil", {"name": oil()["name"], "miles": "5,000", "months": 6, "last": {"date": "2026-01-01"}})
+        self.assertEqual((schedule.mode(plan), oil()["last"]["date"]), (("heavy", "heavy"), "2026-01-01"))      # nothing changed but the date
+        schedule.save_item(plan, "oil", {"miles": 4000, "months": 5})
+        self.assertEqual((schedule.mode(plan), oil()["miles"], oil()["factory"], oil()["changed"]), (("custom", "heavy"), 4000, [5000, 6], True))
+        schedule.set_use(plan, "normal")
+        self.assertEqual((oil()["miles"], oil()["last"]["date"]), (10000, "2026-01-01"))
+        schedule.set_use(plan, "custom")
+        self.assertEqual((schedule.mode(plan), oil()["miles"], oil()["factory"]), (("custom", "heavy"), 4000, [5000, 6]))
+        old = {"template": "lx570-2018", "use": "normal", "edits": {"oil": {"miles": 7000, "months": 12}}, "custom": []}     # from 1.1.5
+        self.assertEqual((schedule.mode(old), schedule.items_of(old)[0]["miles"]), (("custom", "normal"), 7000))
+
+    def test_inspections_are_one_visit(self):
+        for key, t in schedule.TEMPLATES.items():
+            for i in t["items"]:
+                self.assertEqual(i["name"].startswith(("Inspect", "Check")), bool(i["checks"]), i["name"])
+                self.assertTrue(all(c in schedule.CHECKS for c in i["checks"]))
+        plan = schedule.new("rav4-2016", "normal")
+        items = schedule.due(plan, [], 60000, TODAY)
+        got = schedule.inspection(items)
+        self.assertEqual((got["state"], got["due"], len(got["keys"])), ("unknown", 6, 6))
+        self.assertEqual(len({s["text"] for s in got["steps"]}), len(got["steps"]))
+        plan["edits"] = {k: {"last": {"date": "2026-01-01", "mileage": 50000}} for k in ("brakes", "basics", "belts")}
+        items = schedule.due(plan, [], 60000, TODAY)
+        self.assertEqual([n["name"] for n in schedule.needed(items)], ["Inspection"])
+        self.assertEqual(schedule.inspection(items)["state"], "overdue")
 
     def test_heavy_use_items(self):
         self.assertEqual(self.due([], 1)["atf"]["state"], "off")
@@ -113,7 +142,7 @@ class ThroughTheApp(_Base):
         today = datetime.date.today().isoformat()
         token = self.call("finish_jobs", {j["id"]: []}, {j["id"]: {"completed": today, "mileage": "185000", "items": ["oil", "tires"]}})
         self.assertEqual((self.item("oil")["state"], self.item("tires")["due_miles"]), ("ok", 192500))
-        self.assertEqual(self.call("history", self.gid)[0]["counts"], ["Engine oil and filter", "Rotate tires"])
+        self.assertEqual(self.call("history", self.gid)[0]["counts"], ["Replace engine oil and filter", "Rotate tires"])
         self.call("undo", token)
         self.assertEqual((self.item("oil")["state"], self.item("tires")["state"]), ("unknown", "unknown"))
         self.assertEqual(self.ud.job(j["id"])["items"], ["oil"])
@@ -125,6 +154,19 @@ class ThroughTheApp(_Base):
         self.assertEqual((self.item("oil")["miles"], self.item("oil")["changed"]), (5000, True))
         self.call("schedule_delete", self.gid, "oil")
         self.assertEqual((self.item("oil")["miles"], self.item("oil")["last_miles"]), (7500, 183000))
+
+    def test_inspection_job(self):
+        self.call("schedule_use", self.gid, "normal")
+        job = self.call("start_inspection", self.gid)
+        self.assertEqual(self.call("start_inspection", self.gid), job)          # still open
+        steps = self.call("job", job)["checklist"]
+        self.assertTrue(all(s["hint"] for s in steps))
+        steps[0].update(done=True, found="abc")
+        self.call("update_job", job, {"checklist": steps})
+        self.assertEqual(self.call("job", job)["checklist"][0]["found"], "abc")
+        self.call("finish_jobs", {job: []}, {job: {"completed": datetime.date.today().isoformat(), "mileage": "185000"}})
+        self.assertEqual((self.item("brakes")["state"], self.item("oil")["state"]), ("ok", "unknown"))
+        self.assertNotEqual(self.call("start_inspection", self.gid), job)
 
     def test_your_own_item(self):
         self.call("schedule_use", self.gid, "normal")

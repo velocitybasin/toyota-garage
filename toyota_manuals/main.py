@@ -130,8 +130,8 @@ class Api:
         for g, lc in rows:
             try:
                 out.append(self._car_out(g, lc))
-                need = [i for i in self._due(g, lines) or [] if i["state"] in ("overdue", "soon")]
-                out[-1]["due"] = [{"name": i["name"], "text": i["text"], "state": i["state"]} for i in need[:2]]
+                need = schedule.needed(self._due(g, lines) or [])
+                out[-1]["due"] = need[:2]
                 out[-1]["due_count"] = len(need)
             except Exception as e:
                 out.append({"id": g["id"], "gid": g["id"], "name": g.get("name", "Car"), "status": "error", "error": str(e), "kinds": []})
@@ -641,14 +641,15 @@ class Api:
             key = plan["template"] if plan else schedule.template_for(g)
             t = schedule.TEMPLATES.get(key) or schedule.TEMPLATES["general"]
             better = self._better(g, plan)
+            items = self._due(g, lines) or []
             path = g.get("manuals") or ""
             lc = self._core.library.get(path) if path else None
             page = t["page"] if t["page"] and lc is not None and os.path.isfile(
                 os.path.join(lc.site, t["page"].lstrip("/").replace("/", os.sep))) else ""
             out.append({"gid": g["id"], "id": g["id"] if g.get("shares") else path or g["id"], "name": g.get("name", "Car"),
-                        "odometer": schedule.odometer(g, [x for x in lines if x["gid"] == g["id"]]), "set": plan is not None, "use": plan["use"] if plan else "",
+                        "odometer": schedule.odometer(g, [x for x in lines if x["gid"] == g["id"]]), "set": plan is not None, "use": schedule.mode(plan)[0] if plan else "", "base": schedule.mode(plan)[1] if plan else "",
                         "title": t["title"], "source": t["source"], "page": page, "normal": t["normal"], "heavy": t["heavy"],
-                        "exact": key != "general", "guide": schedule.TEMPLATES[better]["title"] if better else "", "items": self._due(g, lines) or []})
+                        "exact": key != "general", "guide": schedule.TEMPLATES[better]["title"] if better else "", "items": items, "inspection": schedule.inspection(items)})
         return out
 
     @staticmethod
@@ -656,6 +657,22 @@ class Api:
         """The template of the car's own guide, when its schedule was set up from the general list"""
         key = schedule.template_for(g)
         return key if plan and plan["template"] == "general" and key != "general" else ""
+
+    @result
+    def start_inspection(self, gid):
+        """A job with a step for each thing to look at, from the inspections that are due.  One that's already open is
+        used again"""
+        g, ud = self._gcar(gid), self._core.userdata
+        self._plan(g["id"])
+        insp = schedule.inspection(self._due(g))
+        if not insp:
+            raise login.LoginError("All of this car's inspections are turned off.")
+        for j in ud.jobs():
+            if j.get("car") == g["id"] and j.get("inspection") and ud.job_view(j)["status"] != "done":
+                return j["id"]
+        j = ud.new_job("Inspection", g["id"], g.get("name"), category="Inspection", items=insp["keys"], inspection=True)
+        ud.update_job(j["id"], checklist=insp["steps"])
+        return j["id"]
 
     @result
     def schedule_guide(self, gid):
@@ -675,13 +692,13 @@ class Api:
 
     @result
     def schedule_use(self, gid, use):
-        """Set up a car's schedule, or change how it's used.  use: normal or heavy"""
+        """Set up a car's schedule, or change how it's used.  use: normal, heavy or custom"""
         ud, g = self._core.userdata, self._gcar(gid)
         plan = ud.schedules().get(g["id"])
         if plan is None:
             ud.schedules()[g["id"]] = schedule.new(schedule.template_for(g), use)
         else:
-            plan["use"] = "heavy" if use == "heavy" else "normal"
+            schedule.set_use(plan, use)
         ud.save()
         return True
 

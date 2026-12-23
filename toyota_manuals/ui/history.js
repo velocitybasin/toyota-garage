@@ -145,7 +145,7 @@ for (const b of document.querySelectorAll("#hs-tabs .tab")) b.addEventListener("
 async function drawCounts(box, gid, name, kind, ref, key) {
   let items = [];
   try { items = gid ? await call("schedule_match", gid, name, kind || "", ref || "") : []; } catch (e) { /* no schedule */ }
-  if (key) for (const i of items) if (i.key === key) i.on = true;
+  if (key) for (const i of items) if ([].concat(key).includes(i.key)) i.on = true;
   box.hidden = !items.length;
   if (!items.length) { box.replaceChildren(); return; }
   const row = (i) => el("label", { class: "check" }, el("input", { type: "checkbox", checked: i.on, value: i.key }), document.createTextNode(" " + i.name));
@@ -188,18 +188,22 @@ function drawDue(c) {
       el("b", { text: p.odometer.miles ? (p.odometer.estimated ? "About " : "") + p.odometer.now.toLocaleString() + " mi" : "No mileage yet" }),
       p.odometer.estimated ? " estimated (" + p.odometer.miles.toLocaleString() + " on " + niceDate(p.odometer.on) + ") " : " ",
       el("button", { class: "linkish", text: "Update mileage", onclick: () => updateMileage(c) })),
-    el("span", {}, p.use === "heavy" ? "Heavy use: " : "Normal use: ", (p.use === "heavy" ? p.heavy : p.normal).toLowerCase() + " ",
-      el("button", { class: "linkish", text: "Change", onclick: () => setUse(p, p.use === "heavy" ? "normal" : "heavy") })));
-  const out = [];
+);
+  const own = p.use === "custom" ? p.items.filter((i) => i.changed).length : 0;
+  const out = [el("div", { class: "use-bar" },
+    el("div", { class: "seg", role: "group", "aria-label": "Schedule" }, ...USES.map(([k, t]) => el("button", { class: p.use === k ? "active" : "", "aria-pressed": String(p.use === k), text: t, onclick: () => p.use !== k && setUse(p, k) }))),
+    el("span", { class: "muted small", text: p.use === "custom" ? (own ? own + (own === 1 ? " interval" : " intervals") + " changed by you. The rest follow the " : "Nothing changed yet. Use Change interval on any item. For now it follows the ") + (p.base === "heavy" ? "towing and heavy use" : "normal") + " schedule."
+      : (p.use === "heavy" ? p.heavy : p.normal) + "." }))];
   if (p.odometer.old || !p.odometer.miles) out.push(el("div", { class: "note-bar" }, p.odometer.miles
     ? "The mileage was last entered on " + niceDate(p.odometer.on) + ". Enter what it shows now to keep this list right. " : "Enter the car's mileage to see what's due by miles. ",
     el("button", { class: "linkish", text: "Update mileage", onclick: () => updateMileage(c) })));
   if (p.guide) out.push(el("div", { class: "note-bar" }, p.guide + " is now in the app. Your history and changes stay. ",
     el("button", { class: "linkish", text: "Use it", onclick: async () => { try { await call("schedule_guide", p.gid); await loadCars(); renderHistory(); } catch (e) { toast(e.message); } } })));
   for (const [state, title] of DUE_GROUPS) {
-    const list = p.items.filter((i) => i.state === state);
-    if (!list.length) continue;
-    const rows = list.map((i) => dueRow(p, i));
+    const list = p.items.filter((i) => i.state === state && (state === "off" || !i.checks.length));
+    const insp = p.inspection && p.inspection.state === state;
+    if (!list.length && !insp) continue;
+    const rows = [...(insp ? [inspectionRow(p, true)] : []), ...list.map((i) => dueRow(p, i))];
     if (state === "off") {
       out.push(el("details", { class: "due-off" }, el("summary", { text: title + " (" + list.length + ")" }), ...rows));
       continue;
@@ -220,32 +224,51 @@ function dueRow(p, i) {
   const next = i.state === "ok" ? [i.due_miles ? i.due_miles.toLocaleString() + " mi" : "", i.due_date ? niceDate(i.due_date) : ""].filter(Boolean).join(" or ") : "";
   return el("div", { class: "due-row " + i.state },
     el("div", { class: "hs-what" }, el("b", { text: i.name }),
-      el("div", { class: "muted small", text: ["Every " + every(i) + (i.changed ? " (changed by you)" : ""), last].filter(Boolean).join(" · ") }),
+      el("div", { class: "muted small", text: ["Every " + every(i) + (i.changed ? " (factory: " + every({ miles: i.factory[0], months: i.factory[1] }) + ")" : ""), last].filter(Boolean).join(" · ") }),
       i.note && (i.state === "off" || i.state === "unknown") ? el("div", { class: "muted small", text: i.note }) : null),
     el("div", { class: "due-when" }, i.text ? el("b", { class: "due-text", text: i.text[0].toUpperCase() + i.text.slice(1) }) : null, next ? el("div", { class: "muted small", text: "At " + next }) : null),
     el("div", { class: "due-actions" }, ...(i.state === "off" ? [el("button", { class: "btn small", text: "Turn on", onclick: () => saveItem(p.gid, i.key, { off: false }) })] : [
-      i.state === "unknown" ? el("button", { class: "btn small", text: "Set last done", onclick: () => editItem(p.gid, i) })
+      i.state === "unknown" ? el("button", { class: "btn small", text: "Set last done", onclick: () => editItem(p.gid, { ...i, use: p.use }) })
         : el("button", { class: "btn small", text: "Log it", title: "It's done: add it to the history", onclick: () => logService(null, { gid: p.gid, name: i.name, key: i.key }) }),
       el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [
         ["Start a job", () => jobFor(p, i)], ["Log it as done", () => logService(null, { gid: p.gid, name: i.name, key: i.key })],
-        ["Change interval or last done…", () => editItem(p.gid, i)], "-", ["Turn off", () => saveItem(p.gid, i.key, { off: true })]]) }, svgIcon(ICONS.more))])));
+        ["Change interval or last done…", () => editItem(p.gid, { ...i, use: p.use })], "-", ["Turn off", () => saveItem(p.gid, i.key, { off: true })]]) }, svgIcon(ICONS.more))])));
+}
+function inspectionRow(p, full) {          // every inspection as one visit under the car, started as one job
+  const n = p.inspection, checks = p.items.filter((i) => i.checks.length && i.state !== "off");
+  const row = el("div", { class: "due-row " + n.state },
+    el("div", { class: "hs-what" }, el("b", { text: "Inspection" }),
+      el("div", { class: "muted small", text: n.steps.length + " things to look at" + (n.due && n.due < checks.length ? ", only the ones due now" : "") + ": " + n.steps.slice(0, 3).map((s) => s.text.toLowerCase()).join("; ") + (n.steps.length > 3 ? "\u2026" : "") })),
+    el("div", { class: "due-when" }, n.text ? el("b", { class: "due-text", text: n.text[0].toUpperCase() + n.text.slice(1) }) : null),
+    el("div", { class: "due-actions" }, el("button", { class: "btn small", text: "Start inspection", title: "Opens a job with a step for each thing to look at", onclick: () => startInspection(p) }),
+      el("button", { class: "icon-btn", title: "More", "data-menu": "1", onclick: (e) => popupMenu(e.currentTarget, [
+        ["Log it as done", () => logService(null, { gid: p.gid, name: "Inspection", key: n.keys })]]) }, svgIcon(ICONS.more))));
+  if (!full) return row;
+  return el("div", { class: "insp" }, row, el("details", { class: "insp-more" }, el("summary", { text: "Intervals for each check (" + checks.length + ")" }), ...checks.map((i) => dueRow(p, i))));
+}
+async function startInspection(p) {
+  try { openJobPage(await call("start_inspection", p.gid)); navCounts(); } catch (e) { toast(e.message); }
 }
 function duePanel(p) {           // All cars: only what needs doing
-  const need = p.items.filter((i) => i.state === "overdue" || i.state === "soon");
+  const now = (i) => i.state === "overdue" || i.state === "soon";
+  const need = p.items.filter((i) => now(i) && !i.checks.length);
+  const insp = p.inspection && now(p.inspection);
   const unknown = p.items.filter((i) => i.state === "unknown").length;
   const go = () => { historyCar = p.gid; renderHistory(); };
   return el("div", { class: "due-car" }, el("div", { class: "due-car-head" }, el("h3", { class: "hs-year", text: p.name }),
       el("button", { class: "btn small", text: p.set ? "Full schedule" : "Set up", onclick: go })),
-    ...(need.length ? need.map((i) => dueRow(p, i)) : [el("p", { class: "muted small", text: !p.set ? "No schedule yet." : unknown ? "Nothing known to be due. " + unknown + " item" + (unknown > 1 ? "s have" : " has") + " no record yet." : "Nothing due." })]));
+    ...(need.length || insp ? [...(insp ? [inspectionRow(p)] : []), ...need.map((i) => dueRow(p, i))] : [el("p", { class: "muted small", text: !p.set ? "No schedule yet." : unknown ? "Nothing known to be due. " + unknown + " item" + (unknown > 1 ? "s have" : " has") + " no record yet." : "Nothing due." })]));
 }
 function dueSetup(p) {
   const pick = (use, title, text) => el("button", { class: "choice", onclick: () => setUse(p, use) }, el("b", { text: title }), el("span", { text }));
   return el("div", { class: "panel due-setup" }, el("h2", { text: "Set up maintenance for " + p.name }),
     el("p", { text: (p.exact ? "This uses " + p.title + "." : "There's no " + p.name + " schedule in the app yet, so this starts from common intervals. Check them against the car's own maintenance guide.")
       + " You can change any item. How is the car driven?" }),
-    el("div", { class: "choice-row" }, pick("normal", "Normal use", p.normal), pick("heavy", "Heavy use", p.heavy + ". Mostly towing, dusty or unpaved roads, or short trips in freezing weather.")),
+    el("div", { class: "choice-row three" }, pick("normal", "Factory: normal", p.normal), pick("heavy", "Factory: towing and heavy use", p.heavy + ". Mostly towing, dusty or unpaved roads, or short trips in freezing weather."),
+      pick("custom", "Custom", "Starts as the normal schedule. Set your own miles and months for any item.")),
     dueSource(p));
 }
+const USES = [["normal", "Factory: normal"], ["heavy", "Factory: towing and heavy use"], ["custom", "Custom"]];
 async function setUse(p, use) {
   try { await call("schedule_use", p.gid, use); await loadCars(); renderHistory(); } catch (e) { toast(e.message); }
 }
@@ -270,21 +293,23 @@ function editItem(gid, i) {
   $("it-last").value = last.mileage ? last.mileage.toLocaleString() : "";
   $("it-note").textContent = i && i.last_date && !(i.last && i.last.date === i.last_date) ? "The history has it done on " + niceDate(i.last_date) + ". The latest of the two counts." : (i && i.note) || "";
   $("it-reset").hidden = !i || !(i.custom || i.changed);
-  $("it-reset").textContent = i && i.custom ? "Delete" : "Back to the original interval";
+  $("it-reset").textContent = i && i.custom ? "Delete" : "Back to the factory interval";
   openModal("m-item");
   $(i ? (i.state === "unknown" ? "it-last" : "it-miles") : "it-name").focus();
 }
 $("it-save").addEventListener("click", async () => {
   const { gid, item } = itFor;
   const v = { last: { date: $("it-date").value, mileage: $("it-last").value }, miles: $("it-miles").value || 0, months: $("it-months").value || 0, name: $("it-name").value };
-  if (await saveItem(gid, item ? item.key : "", v)) closeModal("m-item");
+  const num = (x) => +String(x).replace(/[^0-9]/g, "");
+  const own = item && !item.custom && item.use !== "custom" && (num(v.miles) !== item.miles || num(v.months) !== item.months || v.name.trim() !== item.name);
+  if (await saveItem(gid, item ? item.key : "", v)) { closeModal("m-item"); if (own) toast("Now on the Custom schedule. The factory one is still there to switch back to.", 7000); }
 });
 $("it-reset").addEventListener("click", async () => {
   const { gid, item } = itFor;
   try {
     const token = await call("schedule_delete", gid, item.key);
     closeModal("m-item");
-    undoToast(item.custom ? "Deleted \u201c" + item.name + "\u201d." : "Back to the original interval.", token, () => { if (view === "history") renderHistory(); });
+    undoToast(item.custom ? "Deleted \u201c" + item.name + "\u201d." : "Back to the factory interval.", token, () => { if (view === "history") renderHistory(); });
   } catch (e) { toast(e.message); }
   loadCars(); renderHistory();
 });

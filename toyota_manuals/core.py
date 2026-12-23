@@ -686,11 +686,10 @@ class Core:
         plan = ud.schedules().get(g.get("id"))
         if plan:
             lines = history.lines(ud, self.garage, g["id"])
-            need = [i for i in schedule.due(plan, lines, schedule.odometer(g, lines)["now"])
-                    if i["state"] in ("overdue", "soon")][:5]
+            need = schedule.needed(schedule.due(plan, lines, schedule.odometer(g, lines)["now"]))[:5]
             if need:
                 side += section % ("Maintenance due", "".join("<li>%s<small>%s</small></li>" % (
-                    esc(i["name"]), esc(schedule.due_text(i).capitalize())) for i in need))
+                    esc(i["name"]), esc(i["text"].capitalize())) for i in need))
         if recent:
             side += section % ("Opened recently", plist(recent))
         if favs:
